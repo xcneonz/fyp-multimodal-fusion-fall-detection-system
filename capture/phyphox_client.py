@@ -45,12 +45,18 @@ class PhyphoxClient:
 
 
 class MockPhyphox:
+    """Fake phone (~100 Hz). Alternates sitting still and short walks so the
+    dashboard has something to show. Each stream keeps its own clock."""
     RATE = 100
 
     def __init__(self, streams=IMU_STREAMS):
         self.streams = streams
-        self.last = {name: time.time() for name in streams}
+        self.t0 = time.time()
+        self.last = {name: self.t0 for name in streams}
         self.errors = 0
+
+    def _walking(self, ts):
+        return ((ts - self.t0) % 40) < 12      # walk 12 s out of every 40 s
 
     def poll(self):
         out = {}
@@ -62,8 +68,13 @@ class MockPhyphox:
             ts = self.last[name] + np.arange(1, n + 1) / self.RATE
             self.last[name] += n / self.RATE
             vals = np.random.normal(0, 0.05, (n, len(s["channels"])))
+            walk = self._walking(ts)[:, None]
+            step = np.sin(2 * np.pi * 1.8 * ts)[:, None]
             if name == "acc":
                 vals[:, 2] += 9.81
+                vals += walk * step * np.array([0.6, 0.3, 1.8]) + walk * np.random.normal(0, 0.25, vals.shape)
+            else:
+                vals += walk * step * np.array([0.4, 0.8, 0.3])
             out[name] = (ts, vals)
         return out
 

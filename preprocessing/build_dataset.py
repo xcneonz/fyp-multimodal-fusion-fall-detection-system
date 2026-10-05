@@ -1,4 +1,5 @@
 import glob
+import os
 import numpy as np
 
 from config import RAW_DIR, PROCESSED_DIR, ACTIVITY_LABELS
@@ -9,15 +10,26 @@ from preprocessing.normalize import fit_stats, apply_stats, save_stats
 LABEL_TO_IDX = {name: i for i, name in enumerate(ACTIVITY_LABELS)}
 
 
+# webcam/synthetic trials are for testing the pipeline only
+ALLOW_SIMULATED = os.environ.get("ALLOW_SIMULATED") == "1"
+
+
 def load_all_trials():
-    trials = []
+    trials, skipped = [], 0
     for path in sorted(glob.glob(str(RAW_DIR / "*.npz"))):
         npz = np.load(path)
+        source = str(npz["thermal_source"]) if "thermal_source" in npz.files else "unknown"
+        if source != "mlx90640" and not ALLOW_SIMULATED:
+            skipped += 1
+            continue
         label = str(npz["label"])
         if label not in LABEL_TO_IDX:
             print(f"skipping {path}: unknown label '{label}'")
             continue
         trials.append((path, label, npz))
+    if skipped:
+        print(f"left out {skipped} trials recorded with a simulated thermal source "
+              "(set ALLOW_SIMULATED=1 to include them)")
     return trials
 
 
@@ -58,7 +70,7 @@ def main():
     trials = load_all_trials()
     print(f"found {len(trials)} raw trials")
     if not trials:
-        print("nothing in data/raw yet, record some trials first")
+        print("no usable trials in data/raw yet, record some first")
         return
 
     train_t, val_t, test_t = split_trials(trials)

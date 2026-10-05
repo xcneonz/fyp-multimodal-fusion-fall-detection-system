@@ -1,5 +1,11 @@
 numpy
 requests
+opencv-python          # webcam stand-in for the thermal camera
+flask
+flask-socketio
+simple-websocket
+tensorflow             # model training + runs the webcam body-segmentation model
+scikit-learn
 # only needed once the real thermal camera is connected:
 adafruit-circuitpython-mlx90640
 adafruit-blinka
