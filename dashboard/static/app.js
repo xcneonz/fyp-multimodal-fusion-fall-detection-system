@@ -61,11 +61,11 @@ function readTheme() {
   Object.assign(C, {
     ink: v("--ink"), inkHex: v("--ink"), bg: v("--bg"), ink2: v("--ink-2"), ink3: v("--ink-3"), ink4: v("--ink-4"),
     grid: v("--line"), grid2: v("--line"), line2: v("--line-2"), label: v("--ink-3"), empty: v("--ink-4"),
-    t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), warm: v("--warm"), warmHot: v("--warm-hot"), dotCold: v("--dot-cold"), tagBg: v("--tag-bg"),
+    t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), ember: v("--ember"), tagBg: v("--tag-bg"),
     ok: v("--ok"), safe: v("--ok"), warn: v("--watch"), watch: v("--watch"), crit: v("--crit"), info: v("--info"),
     act: { standing: v("--a-standing"), walking: v("--a-walking"), sitting: v("--a-sitting"), bending: v("--a-bending"), lying: v("--a-lying") },
   });
-  C.trace = S.lastState === "verifying" ? C.watch : C.ink2; C.trace2 = C.ink3;
+  C.trace = S.lastState === "verifying" ? C.watch : C.ember; C.trace2 = C.info;
 }
 const THEME_ICON = { auto: "i-auto", light: "i-sun", dark: "i-moon" };
 const THEME_NEXT = { auto: "light", light: "dark", dark: "auto" };
@@ -225,7 +225,7 @@ function renderStatus() {
   document.body.dataset.alert = state;
   $("stage").dataset.state = state;
   sizePerimeter();
-  const trace = state === "verifying" ? C.watch : C.ink2;
+  const trace = state === "verifying" ? C.watch : C.ember;
   if (C.trace !== trace) C.trace = trace;
 
   // hero
@@ -299,7 +299,7 @@ function renderSheet(state, d) {
   $("sheet-timer").textContent = clockDur(al.confirmed_for);
   $("sheet-note").textContent = !S.settings.sound ? "The alert sound is off. You can turn it on in Settings."
     : S.soundUnlocked ? "The alert sound repeats until someone responds." : "Click anywhere on this page to allow the alert sound.";
-  if (!wasOpen) { $("sheet-ack").focus(); if (thermal.last) drawScope($("sheet-thermal"), thermal.last, true, false, "white"); }
+  if (!wasOpen) { $("sheet-ack").focus(); requestAnimationFrame(() => startFallReplay(al.started)); }
 }
 function respond(act) {
   if (act === "cancel") { socket.emit("cancel_alert"); toast("Marked as a false alarm"); }
@@ -400,7 +400,9 @@ function renderRibbon() {
   $("ribbon-now").textContent = last ? `now · ${ACT_WORD[last[1]].toLowerCase()}` : "now";
 }
 
-/* ================================================================== thermal view */
+/* ================================================================== thermal view
+   Real thermal colours (inferno). Every frame is kept for 60 s so the caregiver can rewind,
+   and so the alert screen can replay the fall itself. */
 const INFERNO = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
 const LUT = (() => {
   const lut = new Uint8ClampedArray(256 * 3);
@@ -410,43 +412,81 @@ const LUT = (() => {
   }
   return lut;
 })();
-const ROWS = 24, COLS = 32;
+const lutColor = (v, a = 1) => { const i = Math.max(0, Math.min(255, v * 255 | 0)) * 3; return `rgba(${LUT[i]},${LUT[i + 1]},${LUT[i + 2]},${a})`; };
+const ROWS = 24, COLS = 32, BUFFER_SEC = 60;
 const raw = document.createElement("canvas"); raw.width = COLS; raw.height = ROWS;
 const rawCtx = raw.getContext("2d");
+const sharp = document.createElement("canvas");
 const img = rawCtx.createImageData(COLS, ROWS);
-const thermal = { lo: null, hi: null, last: null };
+const thermal = { lo: null, hi: null, last: null, buf: [], replayAt: null, mode: "heat" };
+const reveal = { start: 0 };
 
 socket.on("thermal", (m) => {
-  thermal.last = m;
   const f = m.features;
   const lo = f.ambient - 1.5, hi = Math.max(m.max, f.ambient + 8);
   thermal.lo = thermal.lo === null ? lo : thermal.lo * 0.9 + lo * 0.1;
   thermal.hi = thermal.hi === null ? hi : thermal.hi * 0.9 + hi * 0.1;
-  const span = thermal.hi - thermal.lo;
+  m.lo = thermal.lo; m.hi = thermal.hi; m.act = S.status ? S.status.activity.label : "standing";
+  thermal.buf.push(m);
+  while (thermal.buf.length && thermal.buf[0].t < m.t - BUFFER_SEC) thermal.buf.shift();
+  thermal.last = m;
+  redrawThermal();
+  if (S.view === "monitor") {
+    $("scale-min").textContent = m.lo.toFixed(0) + "°";
+    $("scale-max").textContent = m.hi.toFixed(0) + "°";
+    $("hud-room").textContent = f.ambient.toFixed(1) + "°";
+    $("hud-body").textContent = f.present ? f.body_temp.toFixed(1) + "°" : "–";
+    if (S.status && S.status.sensors.thermal.ok) { $("scope-empty").hidden = f.present || thermal.replayAt !== null; $("scope-empty").textContent = "No one in view"; }
+    syncScrub();
+  }
+});
+
+const frameAt = (t) => {      // nearest buffered frame to time t
+  const b = thermal.buf;
+  if (!b.length) return null;
+  let lo = 0, hi = b.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (b[mid].t < t) lo = mid + 1; else hi = mid; }
+  return lo > 0 && Math.abs(b[lo - 1].t - t) < Math.abs(b[lo].t - t) ? b[lo - 1] : b[lo];
+};
+
+function redrawThermal() {
+  const live = thermal.last, shown = thermal.replayAt !== null ? frameAt(thermal.replayAt) : live;
+  if (S.view === "monitor") { drawScope($("thermal"), shown, { overlay: true, mode: thermal.mode }); drawGlow(shown); }
+  if (S.view === "devices") drawScope($("mini-thermal"), live, { overlay: false });
+  if (S.view === "record") drawScope($("rec-thermal"), live, { overlay: true, compact: true });
+}
+
+function paintRaw(m) {
+  const span = m.hi - m.lo;
   for (let i = 0; i < m.frame.length; i++) {
-    const v = Math.max(0, Math.min(255, ((m.frame[i] - thermal.lo) / span) * 255)) | 0;
+    const v = Math.max(0, Math.min(255, ((m.frame[i] - m.lo) / span) * 255)) | 0;
     img.data[i * 4] = LUT[v * 3]; img.data[i * 4 + 1] = LUT[v * 3 + 1]; img.data[i * 4 + 2] = LUT[v * 3 + 2]; img.data[i * 4 + 3] = 255;
   }
   rawCtx.putImageData(img, 0, 0);
-  redrawThermal();
-  if (S.view === "monitor") {
-    $("scale-min").textContent = thermal.lo.toFixed(0) + "°";
-    $("scale-max").textContent = thermal.hi.toFixed(0) + "°";
-    $("hud-room").textContent = f.ambient.toFixed(1) + "°";
-    $("hud-body").textContent = f.present ? f.body_temp.toFixed(1) + "°" : "–";
-    if (S.status && S.status.sensors.thermal.ok) { $("scope-empty").hidden = f.present; $("scope-empty").textContent = "No one in view"; }
-  }
-});
-function redrawThermal() {
-  const m = thermal.last;
-  if (S.view === "monitor") drawScope($("thermal"), m, true);
-  if (S.view === "devices") drawScope($("mini-thermal"), m, false);
-  if (S.view === "record") drawScope($("rec-thermal"), m, true, true);
-  if (!$("sheet").hidden) drawScope($("sheet-thermal"), m, true, false, "white");
+}
+
+// the heat image lights the page around it: a tiny, heavily blurred copy sits behind the stage
+function drawGlow(m) {
+  const cv = $("stage-glow"), ctx = cv.getContext("2d");
+  if (!m) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+  paintRaw(m);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(raw, 0, 0, cv.width, cv.height);
+}
+
+function replayReveal() { reveal.start = performance.now(); requestAnimationFrame(revealLoop); }
+function revealLoop() { redrawThermal(); if (performance.now() - reveal.start < 1000) requestAnimationFrame(revealLoop); }
+
+function fitCanvas(cv) {
+  const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const dpr = Math.min(2.5, (devicePixelRatio || 1) * zoom);
+  const w = Math.round((cv.clientWidth || 0) * dpr), h = Math.round((cv.clientHeight || 0) * dpr);
+  if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
+  return dpr;
 }
 
 function upsample(frame) {
-  // 32x24 -> 63x47 bilinear, so contour lines come out smooth
+  // 32x24 -> 63x47 bilinear, so contour lines and the 3D view come out smooth
   const W = COLS * 2 - 1, H = ROWS * 2 - 1, out = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const fx = x / 2, fy = y / 2, x0 = Math.floor(fx), y0 = Math.floor(fy);
@@ -475,108 +515,205 @@ function contour(ctx, g, W, H, level, sx, sy) {
   ctx.stroke();
 }
 
-// Dot-matrix heat view. The 32x24 frame is smoothed to 63x47 points; each point is one dot.
-// Room temperature = a tiny cool dot. Body heat = a bigger, warmer dot. Bigger and brighter = warmer.
-const hexRgb = (h) => { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map((c) => c + c).join(""); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
-const mixRgb = (a, b, t) => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t));
-const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const reveal = { start: 0 };
-function replayReveal() { reveal.start = performance.now(); requestAnimationFrame(revealLoop); }
-function revealLoop() { redrawThermal(); if (performance.now() - reveal.start < 1300) requestAnimationFrame(revealLoop); }
-
-function palette(kind) {
-  // body colours follow the safety state; the takeover draws white on red
-  if (kind === "white") return { cold: "rgba(255,255,255,.2)", lo: [255, 214, 214], hi: [255, 255, 255] };
-  const state = S.status ? currentState() : "clear";
-  if (state === "confirmed") return { cold: C.dotCold, lo: hexRgb(C.crit), hi: mixRgb(hexRgb(C.crit), hexRgb(C.inkHex), .5) };
-  if (state === "verifying" || state === "watch") return { cold: C.dotCold, lo: hexRgb(C.watch), hi: mixRgb(hexRgb(C.watch), hexRgb(C.inkHex), .45) };
-  return { cold: C.dotCold, lo: hexRgb(C.warm), hi: hexRgb(C.warmHot) };
-}
-
-// Keeps a canvas's pixel size equal to its on-screen size (sharp on any screen, any shape).
-function fitCanvas(cv) {
-  const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-  const dpr = Math.min(2.5, (devicePixelRatio || 1) * zoom);
-  const w = Math.round((cv.clientWidth || 0) * dpr), h = Math.round((cv.clientHeight || 0) * dpr);
-  if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
-  return dpr;
-}
-
-// m may be null (no sensor yet): then only the empty dot grid is drawn, so the stage is never a black box.
-function drawScope(cv, m, overlay, compact = false, kind = "") {
+function drawScope(cv, m, { overlay = true, compact = false, mode = "heat" } = {}) {
   const k = fitCanvas(cv);
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
   if (!W || !H) return;
   ctx.clearRect(0, 0, W, H);
-  // the 4:3 sensor image is centred; the grid simply carries on to the edges
+  if (!m) return;
+  if (mode === "terrain") return drawTerrain(ctx, W, H, k, m);
+  paintRaw(m);
+  // the sensor is 4:3; any extra room around it is filled with a soft, dimmed copy of the same heat
   const fw = Math.min(W, H * 4 / 3), fh = fw * 3 / 4, ox = (W - fw) / 2, oy = (H - fh) / 2;
-  const gw = COLS * 2 - 1, gh = ROWS * 2 - 1, pitch = fw / gw;
-  const data = m ? upsample(m.frame).g : null, f = m ? m.features : null;
-  const amb = f ? f.ambient : 0, top = f ? Math.max(thermal.hi || amb + 8, amb + 6) : 1, base = amb + 1.2;
-  const pal = palette(kind);
-  const age = performance.now() - reveal.start, revealing = kind !== "white" && age < 1300;
-  const x0 = -Math.ceil(ox / pitch), x1 = gw + Math.ceil(ox / pitch), y0 = -Math.ceil(oy / pitch), y1 = gh + Math.ceil(oy / pitch);
-  ctx.fillStyle = pal.cold;
-  ctx.beginPath();
-  const warm = [];
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const cx = ox + (x + .5) * pitch, cy = oy + (y + .5) * pitch;
-    if (cx < -pitch || cy < -pitch || cx > W + pitch || cy > H + pitch) continue;
-    let s = 1;
-    if (revealing) {
-      const d = Math.hypot((cx - W / 2) / W, (cy - H / 2) / H) / .71;
-      s = Math.min(1, Math.max(0, (age - d * 650) / 520));
-      s = 1 - Math.pow(1 - s, 3);
-      if (s <= 0) continue;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  if (ox > 2 || oy > 2) {
+    // stretch the picture's outermost pixels outwards (room temperature, never a ghost of the person)
+    ctx.filter = "blur(24px) brightness(.8)";
+    const pad = 40 * k;
+    if (ox > 2) {
+      ctx.drawImage(raw, 0, 0, 1, ROWS, -pad, oy - pad, ox + 2 * pad, fh + 2 * pad);
+      ctx.drawImage(raw, COLS - 1, 0, 1, ROWS, ox + fw - pad, oy - pad, ox + 2 * pad, fh + 2 * pad);
+    } else {
+      ctx.drawImage(raw, 0, 0, COLS, 1, ox - pad, -pad, fw + 2 * pad, oy + 2 * pad);
+      ctx.drawImage(raw, 0, ROWS - 1, COLS, 1, ox - pad, oy + fh - pad, fw + 2 * pad, oy + 2 * pad);
     }
-    const inside = data && x >= 0 && y >= 0 && x < gw && y < gh;
-    const v = inside ? (data[y * gw + x] - base) / (top - base) : 0;
-    if (v <= 0) {
-      const r = pitch * .085 * s;
-      ctx.moveTo(cx + r, cy); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    } else warm.push([cx, cy, Math.min(1, v), s]);
+    ctx.filter = "none";
   }
-  ctx.fill();
-  // warm dots: radius and colour grow with temperature
-  for (const [cx, cy, v, s] of warm) {
-    const r = pitch * (.1 + .38 * Math.pow(v, 1.25)) * s;
-    ctx.fillStyle = rgb(mixRgb(pal.lo, pal.hi, Math.pow(v, 1.6)), .45 + .55 * Math.min(1, v * 1.4));
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  // boot-up sweep: a scan line wipes the picture in, like a thermal camera starting
+  const age = performance.now() - reveal.start, sweep = Math.min(1, age / 900), sweeping = sweep < 1;
+  ctx.save();
+  if (sweeping) { ctx.beginPath(); ctx.rect(0, 0, ox + fw * sweep, H); ctx.clip(); }
+  if (ox > 2 || oy > 2) {
+    // feather the edges so the sharp picture melts into the blurred surround
+    const sw = Math.round(fw), sh = Math.round(fh);
+    if (sharp.width !== sw || sharp.height !== sh) { sharp.width = sw; sharp.height = sh; }
+    const sc = sharp.getContext("2d");
+    sc.globalCompositeOperation = "source-over"; sc.clearRect(0, 0, sw, sh);
+    sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high";
+    sc.drawImage(raw, 0, 0, sw, sh);
+    sc.globalCompositeOperation = "destination-in";
+    const horiz = ox > 2, len = horiz ? sw : sh, e = Math.min(.14, 90 * k / len);
+    const g = horiz ? sc.createLinearGradient(0, 0, sw, 0) : sc.createLinearGradient(0, 0, 0, sh);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(e, "#000"); g.addColorStop(1 - e, "#000"); g.addColorStop(1, "rgba(0,0,0,0)");
+    sc.fillStyle = g; sc.fillRect(0, 0, sw, sh);
+    sc.globalCompositeOperation = "source-over";
+    ctx.drawImage(sharp, ox, oy);
+  } else ctx.drawImage(raw, ox, oy, fw, fh);
+  ctx.restore();
+  if (sweeping) {
+    const x = ox + fw * sweep;
+    const g = ctx.createLinearGradient(x - 60 * k, 0, x, 0); g.addColorStop(0, "rgba(255,240,220,0)"); g.addColorStop(1, "rgba(255,240,220,.35)");
+    ctx.fillStyle = g; ctx.fillRect(x - 60 * k, 0, 60 * k, H);
+    ctx.fillStyle = "rgba(255,248,235,.9)"; ctx.fillRect(x - k, 0, 2 * k, H);
+    return;
   }
-  if (!overlay || !f || !f.present || !f.bbox) return;
-
-  const sx = fw / COLS, sy = fh / ROWS;
-  const white = kind === "white";
-  // movement trail: a fading line of small dots
+  if (!overlay) return;
+  const f = m.features, sx = fw / COLS, sy = fh / ROWS;
+  // isotherms: body outline and warmest core
+  const { g, W: gw, H: gh } = upsample(m.frame);
+  ctx.save(); ctx.translate(ox, oy);
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1.2 * k;
+  contour(ctx, g, gw, gh, f.ambient + 2.5, sx / 2, sy / 2);
+  ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.setLineDash([3 * k, 4 * k]);
+  contour(ctx, g, gw, gh, f.ambient + 6, sx / 2, sy / 2);
+  ctx.setLineDash([]);
+  ctx.restore();
+  if (!f.present || !f.bbox) return;
+  // movement trail
   const trail = m.trail || [];
-  for (let i = 0; i < trail.length; i++) {
-    const p = trail[i], a = (i + 1) / trail.length;
-    ctx.fillStyle = white ? `rgba(255,255,255,${(.15 + .5 * a).toFixed(2)})` : rgb(hexRgb(C.inkHex), .12 + .45 * a);
-    ctx.beginPath(); ctx.arc(ox + (p[1] + .5) * sx, oy + (p[0] + .5) * sy, (1.4 + 1.6 * a) * k, 0, Math.PI * 2); ctx.fill();
+  for (let i = 1; i < trail.length; i++) {
+    const a = trail[i - 1], b = trail[i];
+    ctx.strokeStyle = `rgba(255,255,255,${(0.06 + 0.55 * i / trail.length).toFixed(3)})`;
+    ctx.lineWidth = (0.8 + 1.8 * i / trail.length) * k;
+    ctx.beginPath(); ctx.moveTo(ox + (a[1] + .5) * sx, oy + (a[0] + .5) * sy); ctx.lineTo(ox + (b[1] + .5) * sx, oy + (b[0] + .5) * sy); ctx.stroke();
   }
   if (compact) return;
   // label above the head
-  const act = (S.status && S.status.activity.label) || "standing";
+  const replaying = thermal.replayAt !== null && cv.id === "thermal";
+  const act = replaying ? m.act : (S.status && S.status.activity.label) || "standing";
   const st = S.status ? currentState() : "clear";
-  const alerting = st === "verifying" || st === "confirmed";
+  const alerting = !replaying && (st === "verifying" || st === "confirmed");
   const label = alerting ? (st === "confirmed" ? "Fall detected" : "Possible fall") : ACT_WORD[act] || POSTURE_WORD[f.posture];
-  const dotColor = st === "confirmed" ? C.crit : alerting ? C.watch : C.act[act] || C.warm;
+  const dotColor = alerting ? (st === "confirmed" ? "#FF4D5E" : "#FFC53D") : TAG_COLOR[act] || "#fff";
   const [r, c, h, w] = f.bbox;
   const fs = 13 * k;
   ctx.font = `560 ${fs}px Mona, sans-serif`;
   const tw = ctx.measureText(label).width + 26 * k, th = fs + 13 * k;
-  let tx = ox + (c + w / 2) * sx - tw / 2, ty = oy + r * sy - th - 10 * k;
-  if (ty < 54 * k) ty = oy + (r + h) * sy + 10 * k;
+  let tx = ox + (c + w / 2) * sx - tw / 2, ty = oy + r * sy - th - 12 * k;
+  if (ty < 54 * k) ty = oy + (r + h) * sy + 12 * k;
   tx = Math.max(12 * k, Math.min(W - tw - 12 * k, tx));
-  ty = Math.max(12 * k, Math.min(H - th - 50 * k, ty));
-  ctx.fillStyle = white ? "rgba(0,0,0,.28)" : C.tagBg;
-  roundRect(ctx, tx, ty, tw, th, 7 * k); ctx.fill();
-  ctx.strokeStyle = white ? "rgba(255,255,255,.3)" : C.line2; ctx.lineWidth = k; ctx.stroke();
-  ctx.fillStyle = white ? "#fff" : dotColor;
-  ctx.beginPath(); ctx.arc(tx + 11 * k, ty + th / 2, 3.2 * k, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = white ? "#fff" : C.inkHex; ctx.textBaseline = "middle";
-  ctx.fillText(label, tx + 19 * k, ty + th / 2 + .5 * k);
+  ty = Math.max(12 * k, Math.min(H - th - 56 * k, ty));
+  ctx.fillStyle = "rgba(10,8,18,.66)"; roundRect(ctx, tx, ty, tw, th, 7 * k); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = k; ctx.stroke();
+  ctx.fillStyle = dotColor; ctx.beginPath(); ctx.arc(tx + 11 * k, ty + th / 2, 3.2 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.fillText(label, tx + 19 * k, ty + th / 2 + .5 * k);
   ctx.textBaseline = "alphabetic";
+  if (f.body_temp && ty + th + 22 * k < H - 52 * k) {
+    ctx.font = `500 ${12 * k}px Mona, sans-serif`; ctx.fillStyle = "rgba(255,255,255,.8)";
+    ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 4 * k;
+    ctx.fillText(`${f.body_temp.toFixed(1)} °C`, tx + 4 * k, ty + th + 15 * k);
+    ctx.shadowBlur = 0;
+  }
+}
+// label dots stay the same in both themes: the heat picture is always dark
+const TAG_COLOR = { standing: "#C9C4DA", walking: "#FFA155", sitting: "#5EE0CF", bending: "#F07FE0", lying: "#8E9CFF" };
+
+// 3D view: each row of the heat picture becomes a ridge; warmer = taller and brighter
+function drawTerrain(ctx, W, H, k, m) {
+  const { g, W: gw, H: gh } = upsample(m.frame);
+  const span = m.hi - m.lo, rows = gh, step = 2;
+  const top = H * .24, bottom = H * .9;
+  ctx.fillStyle = "#07060C"; ctx.fillRect(0, 0, W, H);
+  for (let r = 0; r < rows; r += step) {
+    const depth = r / (rows - 1), scale = .58 + .42 * depth;
+    const width = Math.min(W * .9, H * 1.5) * scale, x0 = (W - width) / 2, y0 = top + (bottom - top) * depth, amp = H * .3 * scale;
+    const pts = [];
+    for (let c = 0; c < gw; c++) {
+      const v = Math.max(0, Math.min(1, (g[r * gw + c] - m.lo) / span));
+      pts.push([x0 + (c / (gw - 1)) * width, y0 - Math.pow(v, 1.4) * amp, v]);
+    }
+    // hide the ridges behind this one
+    ctx.beginPath(); ctx.moveTo(pts[0][0], y0 + 2 * k);
+    for (const p of pts) ctx.lineTo(p[0], p[1]);
+    ctx.lineTo(pts[pts.length - 1][0], y0 + 2 * k); ctx.closePath();
+    ctx.fillStyle = "#07060C"; ctx.fill();
+    ctx.lineWidth = (1 + .9 * depth) * k; ctx.lineJoin = "round";
+    for (let c = 1; c < pts.length; c++) {
+      const v = (pts[c][2] + pts[c - 1][2]) / 2;
+      ctx.strokeStyle = lutColor(.18 + .82 * v, .35 + .65 * Math.min(1, v * 1.8 + .25 * depth));
+      ctx.beginPath(); ctx.moveTo(pts[c - 1][0], pts[c - 1][1]); ctx.lineTo(pts[c][0], pts[c][1]); ctx.stroke();
+    }
+  }
+}
+
+/* ---------------- rewind: drag back through the last minute */
+function syncScrub() {
+  const newest = thermal.buf.length ? thermal.buf[thermal.buf.length - 1].t : 0;
+  const oldest = thermal.buf.length ? thermal.buf[0].t : 0;
+  const s = $("scrub");
+  s.min = String(-Math.max(1, Math.round(newest - oldest)));
+  if (thermal.replayAt === null) { s.value = "0"; $("scrub-time").textContent = `Last ${Math.round(newest - oldest)} s`; }
+  else {
+    thermal.replayAt = Math.max(oldest, thermal.replayAt);
+    const back = thermal.replayAt - newest;
+    s.value = String(back);
+    $("scrub-time").textContent = `${Math.abs(back).toFixed(1)} s ago`;
+  }
+  s.style.setProperty("--p", `${100 * (1 - Number(s.value) / Number(s.min))}%`);
+}
+function setReplay(on) {
+  const live = $("live-tag");
+  live.classList.toggle("replaying", on);
+  $("live-text").textContent = on ? "Replay" : "Live";
+  $("scrub-live").hidden = !on;
+  $("stage").classList.toggle("is-replay", on);
+}
+$("scrub").addEventListener("input", (e) => {
+  const v = Number(e.target.value), newest = thermal.buf.length ? thermal.buf[thermal.buf.length - 1].t : 0;
+  if (v > -0.3) { thermal.replayAt = null; setReplay(false); }
+  else { thermal.replayAt = newest + v; setReplay(true); }
+  syncScrub(); redrawThermal();
+});
+$("scrub-live").addEventListener("click", () => { thermal.replayAt = null; setReplay(false); syncScrub(); redrawThermal(); });
+
+/* ---------------- 2D / 3D */
+document.querySelector(".mode").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  thermal.mode = b.dataset.mode;
+  $("stage").dataset.mode = thermal.mode;
+  document.querySelectorAll(".mode button").forEach((x) => x.setAttribute("aria-checked", x === b));
+  try { localStorage.setItem("fg-view", thermal.mode); } catch (err) { /* private mode */ }
+  redrawThermal();
+});
+try { const v = localStorage.getItem("fg-view"); if (v === "terrain") document.querySelector('.mode [data-mode="terrain"]').click(); } catch (err) { /* ignore */ }
+
+/* ---------------- the alert screen replays the fall */
+const replay = { from: 0, to: 0, alertT: 0, start: 0, raf: 0 };
+function startFallReplay(alertT) {
+  const b = thermal.buf;
+  cancelAnimationFrame(replay.raf);
+  if (!b.length) return;
+  replay.alertT = alertT;
+  replay.from = Math.max(b[0].t, alertT - 8);
+  replay.to = Math.min(b[b.length - 1].t, alertT + 3);
+  replay.start = performance.now();
+  const tick = () => {
+    if ($("sheet").hidden) return;
+    const len = Math.max(1, replay.to - replay.from), loop = len + 1.2;    // short pause at the end
+    const el = ((performance.now() - replay.start) / 1000) % loop, t = replay.from + Math.min(el, len);
+    const m = frameAt(t);
+    drawScope($("sheet-thermal"), m, { overlay: true });
+    const p = (t - replay.from) / len, rel = t - replay.alertT;
+    $("replay-progress").style.width = `${p * 100}%`;
+    const mk = 100 * (replay.alertT - replay.from) / len;
+    $("replay-mark").hidden = mk < 0 || mk > 100;
+    $("replay-mark").style.left = `${mk}%`;
+    $("replay-label").textContent = rel < -0.4 ? "Before the fall" : rel < 0.6 ? "The fall" : "After the fall";
+    $("replay-time").textContent = `${rel >= 0 ? "+" : "−"}${Math.abs(rel).toFixed(1)} s`;
+    replay.raf = requestAnimationFrame(tick);
+  };
+  tick();
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -640,7 +777,7 @@ class Sweep {
       }
       if (pen) { ctx.lineTo(xOf(prevT), H); ctx.lineTo(startX, H); }
       const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, colors[0] + "2E"); grad.addColorStop(1, colors[0] + "00");
+      grad.addColorStop(0, colors[0] + "40"); grad.addColorStop(1, colors[0] + "00");
       ctx.fillStyle = grad; ctx.fill();
     }
     ctx.lineWidth = 1.8 * dpr; ctx.lineJoin = "round"; ctx.lineCap = "round";

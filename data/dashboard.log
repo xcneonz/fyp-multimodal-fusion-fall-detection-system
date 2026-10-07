@@ -147,3 +147,12 @@ sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
 2026-10-07 14:13:38,403 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
 2026-10-07 20:41:01,195 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
 2026-10-07 20:41:07,421 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-07 23:19:23,296 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-07 23:19:29,566 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-07 23:22:06,147 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-07 23:22:12,376 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-07 23:23:14,143 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-07 23:23:20,389 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-07 23:26:57,766 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-10-07 23:28:22,438 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-10-07 23:28:30,417 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.

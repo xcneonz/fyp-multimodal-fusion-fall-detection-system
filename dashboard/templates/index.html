@@ -43,6 +43,7 @@
   <symbol id="i-flask" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /> <path d="M6.453 15h11.094" /> <path d="M8.5 2h7" /></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
   <symbol id="i-footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" /> <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" /> <path d="M16 17h4" /> <path d="M4 13h4" /></symbol>
+  <symbol id="i-rewind" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /> <path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></symbol>
@@ -102,19 +103,32 @@
     <!-- ===================================================== HOME -->
     <section class="view" id="view-monitor" aria-label="Home">
       <div class="cockpit">
-        <figure class="stage" id="stage" data-state="connecting">
-          <canvas id="thermal" role="img" aria-label="Live heat view of the room. Each dot is one patch of the room; bigger, warmer dots are body heat."></canvas>
+        <canvas class="stage-glow" id="stage-glow" width="64" height="48" aria-hidden="true"></canvas>
+        <figure class="stage" id="stage" data-state="connecting" data-mode="heat">
+          <canvas id="thermal" role="img" aria-label="Live thermal view of the room"></canvas>
           <svg class="perimeter" id="perimeter-svg" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><rect id="perimeter" x="1.25" y="1.25" width="397.5" height="297.5" rx="19" pathLength="100"/></svg>
           <div class="stage-top">
-            <span class="tag live"><i></i>Live <em id="hud-fps"></em></span>
-            <span class="tag" id="thermal-badge">Thermal</span>
+            <span class="tag live" id="live-tag"><i></i><span id="live-text">Live</span> <em id="hud-fps"></em></span>
+            <div class="stage-tools">
+              <div class="mode" role="radiogroup" aria-label="View">
+                <button role="radio" aria-checked="true" data-mode="heat">Heat</button>
+                <button role="radio" aria-checked="false" data-mode="terrain">3D</button>
+              </div>
+              <span class="tag" id="thermal-badge" title="Heat only. No picture is taken or stored.">Thermal</span>
+            </div>
           </div>
           <figcaption class="stage-bottom">
-            <span class="stage-note">Heat only. No picture is taken or stored.</span>
-            <span class="stage-key" aria-label="Temperatures">
-              <span><i class="k-cool"></i>Room <b id="hud-room">–</b></span>
-              <span><i class="k-warm"></i>Body <b id="hud-body">–</b></span>
-              <span class="sr">Scale <b id="scale-min">–</b> to <b id="scale-max">–</b></span>
+            <div class="scrub" id="scrub-wrap">
+              <svg class="scrub-icon"><use href="#i-rewind"/></svg>
+              <input type="range" id="scrub" min="-60" max="0" step="0.1" value="0" aria-label="Rewind the last minute">
+              <span class="scrub-time" id="scrub-time">Last 60 s</span>
+              <button class="tag scrub-live" id="scrub-live" type="button" hidden>Back to live</button>
+            </div>
+            <span class="stage-key" aria-label="Temperature scale">
+              <b id="scale-min">–</b><i class="k-scale"></i><b id="scale-max">–</b>
+              <span class="key-sep"></span>
+              <span>Body <b id="hud-body">–</b></span>
+              <span class="sr">Room <b id="hud-room">–</b></span>
             </span>
           </figcaption>
           <div class="stage-empty" id="scope-empty" hidden></div>
@@ -343,7 +357,11 @@
       </div>
       <p class="takeover-note" id="sheet-note"></p>
     </div>
-    <div class="takeover-view"><canvas id="sheet-thermal" width="640" height="480" aria-label="Heat view at the moment of the alert"></canvas></div>
+    <div class="takeover-view">
+      <canvas id="sheet-thermal" aria-label="Replay of the thermal view around the moment of the fall"></canvas>
+      <div class="replay-bar"><i id="replay-progress"></i><b class="replay-mark" id="replay-mark"></b></div>
+      <p class="replay-caption"><span id="replay-label">Replay of the fall</span><span id="replay-time"></span></p>
+    </div>
   </div>
 </div>
 
