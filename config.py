@@ -31,7 +31,7 @@ THERMAL_HZ = 8
 
 # ---- phone IMU (Phyphox remote access) -----------------------------------
 USE_MOCK_IMU = _env("MOCK_IMU", "0") == "1"
-PHONE_URL = "http://192.168.100.38:8080"
+PHONE_URL = "http://172.20.10.5:8080"
 
 # buffer names must match your Phyphox experiment
 IMU_STREAMS = {
@@ -45,6 +45,9 @@ ACTIVITY_LABELS = [
     "sit_quickly", "bend_pick_up", "kneel", "lie_down_deliberate", "walking",
 ]
 NUM_CLASSES = len(ACTIVITY_LABELS)
+
+# trials to aim for per activity on the dashboard's Record page
+RECORD_TARGET = 15
 
 # one window = one training example (thermal frames are the clock)
 WINDOW_FRAMES = 8          # ~1 s at 8 fps

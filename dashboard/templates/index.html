@@ -1,161 +1,211 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
 <title>FallGuard</title>
-<link rel="icon" id="favicon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F1729'/%3E%3Cpath d='M6 17h5l2.5-6 4 12 2.5-6H26' fill='none' stroke='%2334C77B' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+  // apply the saved theme before first paint so the page never flashes the wrong one
+  try { const t = localStorage.getItem("fg-theme") || "auto";
+        const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light"; document.documentElement.dataset.pref = t; } catch (e) {}
+</script>
+<link rel="icon" id="favicon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101316'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFB98F'/%3E%3C/svg%3E">
+<link rel="preload" href="{{ url_for('static', filename='fonts/mona-sans-latin-wdth-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body data-view="monitor" data-alert="clear">
+<body data-view="monitor" data-alert="connecting">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-monitor" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
-  <symbol id="i-events" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
-  <symbol id="i-devices" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
-  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
-  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8.5v5M12 17v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
-  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
-  <symbol id="i-unplug" viewBox="0 0 24 24"><path d="M3 3l18 18M9 5.2A10 10 0 0 1 22 9M2 9a10 10 0 0 1 3.3-2.3M5.5 12.5a6 6 0 0 1 3-1.9M15 11a6 6 0 0 1 3.5 1.5M12 18h.01"/></symbol>
-  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
-  <symbol id="i-bell-off" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 9.2-5M18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0M3 3l18 18"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
-  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
-  <symbol id="i-thermal" viewBox="0 0 24 24"><path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0Z"/><path d="M12 10v6"/></symbol>
-  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
-  <symbol id="i-fall" viewBox="0 0 24 24"><circle cx="17" cy="5" r="2"/><path d="M15 8.5 10 11l-4-1M10 11l2 4-5 4M12 15l5 1 2 4"/></symbol>
-  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 8v7M8 11h8M12 15l-3 6M12 15l3 6"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol>
+  <symbol id="i-events" viewBox="0 0 24 24"><path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /></symbol>
+  <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /> <circle cx="12" cy="12" r="10" /></symbol>
+  <symbol id="i-devices" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2" /> <path d="M12 18h.01" /></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <line x1="10" x2="10" y1="15" y2="9" /> <line x1="14" x2="14" y1="15" y2="9" /></symbol>
+  <symbol id="i-unplug" viewBox="0 0 24 24"><path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" /></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
+  <symbol id="i-bell-off" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742" /> <path d="m2 2 20 20" /> <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" /></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2" /> <path d="M12 18h.01" /></symbol>
+  <symbol id="i-thermal" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" /></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /> <path d="M20.054 15.987H3.946" /></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+  <symbol id="i-fall" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1" /> <path d="m9 20 3-6 3 6" /> <path d="m6 8 6 2 6-2" /> <path d="M12 10v4" /></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1" /> <path d="m9 20 3-6 3 6" /> <path d="m6 8 6 2 6-2" /> <path d="M12 10v4" /></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M12 2v2" /> <path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715" /> <path d="M16 12a4 4 0 0 0-4-4" /> <path d="m19 5-1.256 1.256" /> <path d="M20 12h2" /></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /> <path d="M6.453 15h11.094" /> <path d="M8.5 2h7" /></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+  <symbol id="i-footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" /> <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" /> <path d="M16 17h4" /> <path d="M4 13h4" /></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /> <path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97" /> <path d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z" /> <path d="M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15" /> <path d="M2 21v-4" /> <path d="M7 9h.01" /></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" /></symbol>
 </svg>
 
 <a class="skip" href="#content">Skip to content</a>
 
 <div class="shell">
-  <!-- navigation -->
-  <nav class="nav" aria-label="Main">
-    <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9"/><path d="M7 17h4.5l2.5-6 4 12 2.5-6H25"/></svg>
-      <span>FallGuard</span>
-    </div>
+  <nav class="rail" aria-label="Main">
+    <a class="brand" href="#/monitor" aria-label="FallGuard home">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="5" cy="5" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="19" cy="5" r="1.4"/>
+        <circle cx="5" cy="12" r="1.4"/><circle class="mark-core" cx="12" cy="12" r="3.6"/><circle cx="19" cy="12" r="1.4"/>
+        <circle cx="5" cy="19" r="1.4"/><circle cx="12" cy="19" r="1.4"/><circle cx="19" cy="19" r="1.4"/>
+      </svg>
+    </a>
     <ul class="nav-list">
-      <li><a href="#/monitor" data-nav="monitor"><svg><use href="#i-monitor"/></svg><span>Monitor</span></a></li>
-      <li><a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg><span>Events</span><b class="nav-count" id="nav-count" hidden></b></a></li>
-      <li><a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg><span>Devices</span><i class="nav-warn" id="nav-warn" hidden title="A device needs attention"></i></a></li>
+      <li><a href="#/monitor" data-nav="monitor"><svg><use href="#i-monitor"/></svg><span>Home</span></a></li>
+      <li><a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg><span>Events</span><b class="nav-count" id="nav-count" hidden>1</b></a></li>
+      <li><a href="#/record" data-nav="record"><svg><use href="#i-record"/></svg><span>Record</span><i class="nav-dot nav-rec" id="nav-rec" hidden title="Recording"></i></a></li>
+      <li><a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg><span>Devices</span><i class="nav-dot nav-warn" id="nav-warn" hidden title="A device needs attention"></i></a></li>
       <li><a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></a></li>
     </ul>
-    <p class="nav-foot"><svg><use href="#i-lock"/></svg>Runs only on this laptop</p>
+    <div class="rail-foot" title="Heat only. Nothing leaves this laptop.">
+      <svg><use href="#i-lock"/></svg><span>On this laptop only</span>
+    </div>
   </nav>
 
-  <div class="main" id="content">
-    <!-- top bar -->
+  <main class="main" id="content">
     <header class="top">
-      <div class="top-title">
+      <div class="place">
         <h1 id="room-name">Living Room</h1>
-        <p id="top-sub">Connecting</p>
+        <p id="greeting">Hello</p>
       </div>
       <div class="top-tools">
-        <a href="#/devices" class="pill" id="pill-phone"><i class="dot"></i>Phone</a>
-        <a href="#/devices" class="pill" id="pill-thermal"><i class="dot"></i>Thermal</a>
-        <button class="icon-btn" id="sound-btn" aria-pressed="false" title="Alert sound is off. Click to turn on.">
-          <svg><use href="#i-bell-off"/></svg><span class="sr">Alert sound</span>
-        </button>
+        <a href="#/devices" class="chip" id="pill-phone"><i class="dot"></i><span>Phone</span></a>
+        <a href="#/devices" class="chip" id="pill-thermal"><i class="dot"></i><span>Thermal</span></a>
+        <button class="icon-btn" id="theme-btn" title="Theme"><svg><use href="#i-auto"/></svg><span class="sr">Change theme</span></button>
+        <button class="icon-btn" id="sound-btn" aria-pressed="false" title="Alert sound is off"><svg><use href="#i-bell-off"/></svg><span class="sr">Alert sound</span></button>
         <time class="clock" id="clock"></time>
       </div>
     </header>
 
-    <!-- status band: shown on every page, so an alert is never hidden -->
-    <section class="band" id="band" data-state="connecting" aria-live="assertive" aria-atomic="true">
-      <div class="band-icon" aria-hidden="true"><svg id="band-icon"><use href="#i-pause"/></svg></div>
-      <div class="band-text">
-        <h2 id="band-title">Connecting</h2>
-        <p id="band-detail">Waiting for the monitoring service on this laptop</p>
-      </div>
-      <div class="band-side" id="band-side"></div>
-      <div class="band-actions" id="band-actions"></div>
-      <div class="band-progress" id="band-progress" hidden><div id="band-progress-fill"></div></div>
-    </section>
+    <!-- shown on the other pages whenever something needs attention -->
+    <div class="banner" id="banner" hidden role="status" aria-live="assertive">
+      <svg id="banner-icon"><use href="#i-alert"/></svg>
+      <div class="banner-text"><b id="banner-title"></b><span id="banner-detail"></span></div>
+      <div class="banner-side" id="banner-side"></div>
+      <a class="btn btn-sm btn-quiet" href="#/monitor" id="banner-go">Open</a>
+      <i class="banner-progress" id="banner-progress"></i>
+    </div>
 
-    <!-- ================= MONITOR ================= -->
-    <section class="view" id="view-monitor" aria-label="Live monitor">
-      <div class="monitor">
-        <section class="pane pane-thermal" aria-labelledby="h-thermal">
-          <header class="pane-head">
-            <h3 id="h-thermal">Thermal view</h3>
-            <span class="src-badge" id="thermal-badge">Thermal sensor</span>
-          </header>
-          <figure class="thermal-fig">
-            <canvas id="thermal" width="640" height="480" role="img" aria-label="Heat map of the room"></canvas>
-            <div class="thermal-empty" id="thermal-empty" hidden></div>
-          </figure>
-          <div class="thermal-scale" aria-hidden="true">
-            <span id="scale-min">–</span><div class="scale-ramp"></div><span id="scale-max">–</span>
+    <!-- ===================================================== HOME -->
+    <section class="view" id="view-monitor" aria-label="Home">
+      <div class="cockpit">
+        <figure class="stage" id="stage" data-state="connecting">
+          <canvas id="thermal" role="img" aria-label="Live heat view of the room. Each dot is one patch of the room; bigger, warmer dots are body heat."></canvas>
+          <svg class="perimeter" id="perimeter-svg" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><rect id="perimeter" x="1.25" y="1.25" width="397.5" height="297.5" rx="19" pathLength="100"/></svg>
+          <div class="stage-top">
+            <span class="tag live"><i></i>Live <em id="hud-fps"></em></span>
+            <span class="tag" id="thermal-badge">Thermal</span>
           </div>
-          <dl class="thermal-facts">
-            <div><dt>Room</dt><dd id="fact-room">–</dd></div>
-            <div><dt>Body</dt><dd id="fact-body">–</dd></div>
-            <div><dt>Frame rate</dt><dd id="fact-fps">–</dd></div>
-          </dl>
+          <figcaption class="stage-bottom">
+            <span class="stage-note">Heat only. No picture is taken or stored.</span>
+            <span class="stage-key" aria-label="Temperatures">
+              <span><i class="k-cool"></i>Room <b id="hud-room">–</b></span>
+              <span><i class="k-warm"></i>Body <b id="hud-body">–</b></span>
+              <span class="sr">Scale <b id="scale-min">–</b> to <b id="scale-max">–</b></span>
+            </span>
+          </figcaption>
+          <div class="stage-empty" id="scope-empty" hidden></div>
+        </figure>
+
+        <section class="status" id="hero" data-state="connecting" aria-live="assertive" aria-atomic="true">
+          <p class="status-kicker"><svg id="hero-icon"><use href="#i-pause"/></svg><span id="hero-kicker">Connecting</span></p>
+          <h2 id="hero-title">One moment</h2>
+          <p class="status-detail" id="hero-detail">Waiting for the monitoring service on this laptop.</p>
+          <div class="countdown" id="hero-countdown" hidden>
+            <b class="ticker" id="hero-count" aria-live="off">25</b>
+            <span id="hero-count-label">seconds until the alert</span>
+            <i class="track"><i id="hero-progress"></i></i>
+          </div>
+          <div class="status-actions" id="hero-actions"></div>
         </section>
 
-        <section class="pane pane-vitals" aria-labelledby="h-vitals">
-          <header class="pane-head">
-            <h3 id="h-vitals">Movement</h3>
-            <span class="activity" id="activity" data-a="unknown">Waiting for phone</span>
-          </header>
-
-          <div class="strip" data-trace="motion">
-            <div class="strip-label"><i style="--c: var(--t1)"></i>Motion<small>m/s² away from normal</small></div>
-            <canvas class="strip-canvas" id="trace-motion" aria-label="Motion over the last 12 seconds"></canvas>
-            <div class="strip-value"><output id="val-motion">–</output><small id="peak-motion">peak –</small></div>
+        <div class="act" id="act" data-act="away">
+          <svg viewBox="0 0 120 140" class="pose" id="pose" aria-hidden="true">
+            <line class="ground" x1="8" y1="132" x2="112" y2="132"/>
+            <path class="chair" d="M40 128V90h36v38M40 90V62"/>
+            <g class="body">
+              <path class="limb back" id="p-legR"/><path class="limb back" id="p-armR"/>
+              <path class="limb trunk" id="p-torso"/>
+              <path class="limb" id="p-legL"/><path class="limb" id="p-armL"/>
+              <circle class="head" id="p-head" r="9.5"/>
+            </g>
+          </svg>
+          <div class="act-text">
+            <h3 id="act-word" aria-live="polite">Not in view</h3>
+            <p id="act-for">–</p>
+            <ul class="evidence">
+              <li><svg><use href="#i-cam"/></svg><span id="ev-camera">–</span></li>
+              <li><svg><use href="#i-phone"/></svg><span id="ev-phone">–</span></li>
+            </ul>
           </div>
-
-          <div class="strip" data-trace="rotation">
-            <div class="strip-label"><i style="--c: var(--t2)"></i>Rotation<small>rad/s</small></div>
-            <canvas class="strip-canvas" id="trace-rotation" aria-label="Rotation over the last 12 seconds"></canvas>
-            <div class="strip-value"><output id="val-rotation">–</output><small id="peak-rotation">peak –</small></div>
-          </div>
-
-          <div class="posture">
-            <div class="posture-head">
-              <span class="strip-label"><i style="--c: var(--ink-2)"></i>Posture<small>from the thermal view, last 2 min</small></span>
-              <strong id="posture-now">–</strong>
-            </div>
+          <div class="ribbon-wrap">
             <div class="ribbon" id="ribbon" aria-hidden="true"></div>
-            <div class="ribbon-key"><span><i class="k-upright"></i>Upright</span><span><i class="k-low"></i>Sitting or bending</span><span><i class="k-lying"></i>Lying</span><span><i class="k-none"></i>Not in view</span></div>
+            <div class="ribbon-axis"><span>2 min ago</span><span id="ribbon-now">now</span></div>
           </div>
-        </section>
-      </div>
-
-      <section class="today" aria-labelledby="h-today">
-        <header class="today-head">
-          <h3 id="h-today">Today</h3>
-          <p id="today-summary">–</p>
-        </header>
-        <div class="timeline" id="timeline">
-          <canvas id="timeline-canvas" aria-label="Activity across today"></canvas>
-          <div class="tl-tip" id="tl-tip" hidden></div>
         </div>
-      </section>
 
-      <section class="recent" aria-labelledby="h-recent">
-        <header class="recent-head">
-          <h3 id="h-recent">Latest events</h3>
-          <a href="#/events" class="link">All events</a>
-        </header>
-        <ol class="event-list" id="recent-list"></ol>
-      </section>
+        <dl class="facts-row">
+          <div><dt>Falls today</dt><dd id="fact-falls">–</dd></div>
+          <div><dt>False alarms</dt><dd id="fact-fa">–</dd></div>
+          <div><dt>Watching since</dt><dd id="fact-since">–</dd></div>
+        </dl>
+
+        <section class="journal" aria-labelledby="h-recent">
+          <header class="sec-head"><h3 id="h-recent">Latest events</h3><a href="#/events" class="link">See all<svg><use href="#i-chevron"/></svg></a></header>
+          <ol class="event-list" id="recent-list"></ol>
+        </section>
+
+        <div class="quick">
+          <button class="btn btn-quiet btn-sm" id="qa-test" type="button"><svg><use href="#i-flask"/></svg>Test alert</button>
+          <a class="btn btn-quiet btn-sm" href="#/record"><svg><use href="#i-record"/></svg>Record</a>
+          <a class="btn btn-quiet btn-sm" href="/api/events.csv" download><svg><use href="#i-download"/></svg>Export</a>
+        </div>
+
+        <div class="under">
+          <section class="strip" aria-label="Movement from the phone">
+            <div class="trace">
+              <div class="trace-top"><h3>Motion</h3><span class="trace-val"><output id="val-motion">–</output><small>m/s²</small></span></div>
+              <canvas class="strip-canvas" id="trace-motion" aria-label="Motion over the last 12 seconds"></canvas>
+              <small class="trace-foot" id="peak-motion"></small>
+            </div>
+            <div class="trace">
+              <div class="trace-top"><h3>Rotation</h3><span class="trace-val"><output id="val-rotation">–</output><small>rad/s</small></span></div>
+              <canvas class="strip-canvas" id="trace-rotation" aria-label="Rotation over the last 12 seconds"></canvas>
+              <small class="trace-foot" id="peak-rotation"></small>
+            </div>
+          </section>
+          <section class="day-band" aria-labelledby="h-today">
+            <header class="sec-head">
+              <div><h3 id="h-today">Today</h3><p id="today-summary">–</p></div>
+              <ul class="legend" aria-label="Activity colours">
+                <li><i class="c-standing"></i>Standing</li><li><i class="c-walking"></i>Walking</li><li><i class="c-sitting"></i>Sitting</li>
+                <li><i class="c-bending"></i>Bending</li><li><i class="c-lying"></i>Lying</li>
+              </ul>
+            </header>
+            <div class="timeline" id="timeline"><canvas id="timeline-canvas" aria-label="Activity across today"></canvas><div class="tl-tip" id="tl-tip" hidden></div></div>
+          </section>
+        </div>
+      </div>
     </section>
 
-    <!-- ================= EVENTS ================= -->
+    <!-- ===================================================== EVENTS -->
     <section class="view" id="view-events" aria-label="Events" hidden>
       <header class="view-head">
-        <div>
-          <h2>Events</h2>
-          <p>Every possible fall, what happened next, and how fast someone responded.</p>
-        </div>
-        <a class="btn btn-secondary" href="/api/events.csv" download><svg><use href="#i-download"/></svg>Export CSV</a>
+        <div><h2>Events</h2><p>Every possible fall, what happened next, and how fast someone responded.</p></div>
+        <a class="btn btn-quiet" href="/api/events.csv" download><svg><use href="#i-download"/></svg>Export CSV</a>
       </header>
       <div class="seg" role="radiogroup" aria-label="Show" id="event-filter">
         <button role="radio" aria-checked="true" data-kind="all">All</button>
@@ -164,77 +214,94 @@
         <button role="radio" aria-checked="false" data-kind="tests">Tests</button>
       </div>
       <div class="table-wrap">
-        <table class="events-table">
+        <table class="table">
           <thead><tr><th>When</th><th>What happened</th><th>After the fall</th><th>Posture</th><th class="num">Impact</th><th class="num">Response</th></tr></thead>
           <tbody id="events-body"></tbody>
         </table>
       </div>
     </section>
 
-    <!-- ================= DEVICES ================= -->
-    <section class="view" id="view-devices" aria-label="Devices" hidden>
+    <!-- ===================================================== RECORD -->
+    <section class="view" id="view-record" aria-label="Record training data" hidden>
       <header class="view-head">
-        <div>
-          <h2>Devices</h2>
-          <p>What each sensor is sending right now. Open this page first when something looks wrong.</p>
-        </div>
+        <div><h2>Record training data</h2><p>Each recording saves the heat map and phone motion together, already synced, in the format the model trains on.</p></div>
+        <div class="rec-total" id="rec-total"></div>
       </header>
+      <div class="rec-layout">
+        <div class="rec-main">
+          <div class="rec-group"><h3>Daily activities <small>the model learns to ignore these</small></h3><div class="tiles" id="tiles-daily"></div></div>
+          <div class="rec-group"><h3>Falls <small>on a mattress only</small></h3><div class="tiles" id="tiles-fall"></div></div>
+          <div class="rec-group"><h3>Recent recordings</h3>
+            <div class="table-wrap">
+              <table class="table"><thead><tr><th>Activity</th><th>Recorded</th><th>Thermal</th><th class="num">Frames</th><th class="num">Phone samples</th><th></th></tr></thead><tbody id="rec-recent"></tbody></table>
+            </div>
+          </div>
+        </div>
+        <aside class="studio" id="studio" data-phase="idle" aria-label="Recorder">
+          <div class="studio-preview"><canvas id="rec-thermal" width="640" height="480" aria-label="Live heat view"></canvas><span class="tag studio-act" id="rec-act">–</span></div>
+          <div class="studio-body">
+            <p class="studio-kicker" id="studio-kicker">Pick an activity</p>
+            <h3 id="studio-name">Nothing selected</h3>
+            <p class="studio-how" id="studio-how">Choose what you're about to do. Then press Record, or the space bar.</p>
+            <p class="studio-safety" id="studio-safety" hidden>Fall onto a mattress or thick mat only. Have someone nearby for backward falls.</p>
+            <div class="ring-wrap">
+              <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-fill" id="ring-fill" cx="60" cy="60" r="52"/></svg>
+              <div class="ring-text"><b id="ring-big">Ready</b><span id="ring-small"></span></div>
+            </div>
+            <label class="dur"><span>Stop automatically after</span>
+              <select id="rec-duration"><option value="4">4 s</option><option value="6" selected>6 s</option><option value="8">8 s</option><option value="10">10 s</option><option value="0">I'll press stop</option></select>
+            </label>
+            <div class="studio-live" id="studio-live" hidden><span><b id="live-frames">0</b> frames</span><span><b id="live-acc">0</b> accel</span><span><b id="live-gyr">0</b> gyro</span></div>
+            <button class="btn btn-rec" id="rec-btn" disabled><i class="rec-dot"></i><span id="rec-btn-text">Record</span></button>
+            <button class="btn btn-quiet btn-block" id="rec-cancel" hidden>Cancel</button>
+            <div class="rec-result" id="rec-result" hidden></div>
+            <p class="studio-note" id="studio-note"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===================================================== DEVICES -->
+    <section class="view" id="view-devices" aria-label="Devices" hidden>
+      <header class="view-head"><div><h2>Devices</h2><p>What each sensor is sending right now. Start here when something looks wrong.</p></div></header>
       <div class="devices">
         <article class="device" id="dev-phone">
-          <header><svg><use href="#i-phone"/></svg><div><h3>Wearable (phone)</h3><p class="dev-state" id="dev-phone-state">–</p></div></header>
+          <header><svg class="dev-icon"><use href="#i-phone"/></svg><div><h3>Wearable phone</h3><p class="dev-state" id="dev-phone-state">–</p></div></header>
           <canvas class="raw-canvas" id="raw-acc" aria-label="Raw accelerometer axes"></canvas>
           <div class="raw-key"><span><i style="--c: var(--t1)"></i>X</span><span><i style="--c: var(--t2)"></i>Y</span><span><i style="--c: var(--t3)"></i>Z</span><span class="muted">acceleration, m/s²</span></div>
           <dl class="facts" id="dev-phone-facts"></dl>
           <div class="hint" id="dev-phone-hint" hidden></div>
         </article>
         <article class="device" id="dev-thermal">
-          <header><svg><use href="#i-thermal"/></svg><div><h3 id="dev-thermal-title">Thermal sensor</h3><p class="dev-state" id="dev-thermal-state">–</p></div></header>
-          <canvas class="mini-thermal" id="mini-thermal" width="320" height="240" aria-label="Small live heat map"></canvas>
+          <header><svg class="dev-icon"><use href="#i-thermal"/></svg><div><h3 id="dev-thermal-title">Thermal sensor</h3><p class="dev-state" id="dev-thermal-state">–</p></div></header>
+          <canvas class="mini-thermal" id="mini-thermal" width="640" height="480" aria-label="Small live heat view"></canvas>
           <dl class="facts" id="dev-thermal-facts"></dl>
           <div class="hint" id="dev-thermal-hint" hidden></div>
-          <button class="btn btn-secondary" id="recal-btn" hidden>Re-learn empty room</button>
+          <button class="btn btn-quiet" id="recal-btn" hidden>Re-learn empty room</button>
         </article>
         <article class="device" id="dev-laptop">
-          <header><svg><use href="#i-laptop"/></svg><div><h3>This laptop</h3><p class="dev-state ok" id="dev-laptop-state">Processing on device</p></div></header>
+          <header><svg class="dev-icon"><use href="#i-laptop"/></svg><div><h3>This laptop</h3><p class="dev-state ok">Processing on device</p></div></header>
           <dl class="facts" id="dev-laptop-facts"></dl>
-          <div class="hint hint-quiet">Nothing is uploaded. Sensor data, events and settings are stored in <code>data/events.db</code> on this laptop.</div>
+          <div class="hint hint-quiet">Nothing is uploaded. Events and settings live in <code>data/events.db</code>, recordings in <code>data/raw</code>, problems in <code>data/dashboard.log</code>.</div>
         </article>
       </div>
     </section>
 
-    <!-- ================= SETTINGS ================= -->
+    <!-- ===================================================== SETTINGS -->
     <section class="view" id="view-settings" aria-label="Settings" hidden>
-      <header class="view-head">
-        <div>
-          <h2>Settings</h2>
-          <p>Changes save automatically on this laptop and apply straight away.</p>
-        </div>
-        <span class="save-state" id="save-state" role="status" aria-live="polite"></span>
-      </header>
+      <header class="view-head"><div><h2>Settings</h2><p>Changes save automatically and apply straight away.</p></div><span class="save-state" id="save-state" role="status" aria-live="polite"></span></header>
       <form class="settings" id="settings-form" novalidate>
         <fieldset>
           <legend>Who and where</legend>
-          <label class="field">
-            <span>Room name</span>
-            <input name="room_name" maxlength="40" required autocomplete="off">
-            <small class="err" data-err="room_name"></small>
-          </label>
-          <label class="field">
-            <span>Name of the person being monitored <em>optional</em></span>
-            <input name="person_name" maxlength="40" autocomplete="off" placeholder="e.g. Grandma">
-            <small>Used in messages such as “Grandma is resting”.</small>
-          </label>
+          <label class="field"><span>Room name</span><input name="room_name" maxlength="40" required autocomplete="off"><small class="err" data-err="room_name"></small></label>
+          <label class="field"><span>Name of the person being monitored <em>optional</em></span><input name="person_name" maxlength="40" autocomplete="off" placeholder="e.g. Grandma"><small>Used in messages such as “Grandma is resting”.</small></label>
         </fieldset>
-
         <fieldset>
           <legend>Fall alerts</legend>
           <div class="field">
             <span id="lbl-verify">Wait before alerting</span>
-            <div class="range-row">
-              <input type="range" name="verification_sec" min="10" max="60" step="5" aria-labelledby="lbl-verify" aria-describedby="verify-help">
-              <output id="verify-out">25 s</output>
-            </div>
-            <small id="verify-help">After an impact the system watches for movement this long. If the person gets up, no alert is sent. Shorter means faster alerts but more false alarms.</small>
+            <div class="range-row"><input type="range" name="verification_sec" min="10" max="60" step="5" aria-labelledby="lbl-verify" aria-describedby="verify-help"><output id="verify-out">25 s</output></div>
+            <small id="verify-help">After a possible fall the system watches for movement this long. If the person gets up, no alert is sent. Shorter means faster alerts but more false alarms.</small>
             <small class="err" data-err="verification_sec"></small>
           </div>
           <div class="field">
@@ -242,40 +309,48 @@
             <div class="choice" role="radiogroup" aria-labelledby="lbl-sens">
               <label><input type="radio" name="sensitivity" value="low"><span><b>Low</b>Only hard impacts. Fewer false alarms.</span></label>
               <label><input type="radio" name="sensitivity" value="standard"><span><b>Standard</b>Recommended for most homes.</span></label>
-              <label><input type="radio" name="sensitivity" value="high"><span><b>High</b>Also catches slow, soft falls. More false alarms.</span></label>
+              <label><input type="radio" name="sensitivity" value="high"><span><b>High</b>Also catches softer falls. More false alarms.</span></label>
             </div>
           </div>
         </fieldset>
-
         <fieldset>
           <legend>Sound and notifications</legend>
-          <label class="switch">
-            <input type="checkbox" name="sound" role="switch">
-            <span class="switch-ui" aria-hidden="true"></span>
-            <span><b>Play a sound when a fall is confirmed</b><small>Repeats until someone responds.</small></span>
-          </label>
-          <div class="btn-row">
-            <button type="button" class="btn btn-secondary" id="test-sound">Play test sound</button>
-            <button type="button" class="btn btn-secondary" id="notify-btn">Allow desktop notifications</button>
-          </div>
+          <label class="switch"><input type="checkbox" name="sound" role="switch"><span class="switch-ui" aria-hidden="true"></span><span><b>Play a sound when a fall is confirmed</b><small>Repeats until someone responds.</small></span></label>
+          <div class="btn-row"><button type="button" class="btn btn-quiet" id="test-sound">Play test sound</button><button type="button" class="btn btn-quiet" id="notify-btn">Allow desktop notifications</button></div>
           <small class="note" id="notify-state"></small>
         </fieldset>
-
         <fieldset>
           <legend>Try it</legend>
           <p class="field-help">Runs the full alert, from possible fall to confirmed, without anyone falling. Test alerts are logged separately and never counted as falls.</p>
-          <button type="button" class="btn btn-secondary" id="test-alert">Send test alert</button>
+          <button type="button" class="btn btn-quiet" id="test-alert">Send test alert</button>
         </fieldset>
-
       </form>
     </section>
+  </main>
+</div>
+
+<!-- confirmed fall: takes over every page -->
+<div class="takeover" id="sheet" hidden>
+  <div class="takeover-inner" role="alertdialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-detail">
+    <div class="takeover-text">
+      <p class="takeover-kicker"><svg><use href="#i-alert"/></svg><span id="sheet-kicker">Living Room</span></p>
+      <h2 id="sheet-title">Fall detected</h2>
+      <p id="sheet-detail">–</p>
+      <div class="takeover-timer"><b id="sheet-timer">0:00</b><span>since the alert</span></div>
+      <div class="takeover-actions">
+        <button class="btn btn-white" id="sheet-ack">I'm on it</button>
+        <button class="btn btn-outline-white" id="sheet-cancel">It was a false alarm</button>
+      </div>
+      <p class="takeover-note" id="sheet-note"></p>
+    </div>
+    <div class="takeover-view"><canvas id="sheet-thermal" width="640" height="480" aria-label="Heat view at the moment of the alert"></canvas></div>
   </div>
 </div>
 
-<!-- mobile tab bar -->
 <nav class="tabbar" aria-label="Main (mobile)">
-  <a href="#/monitor" data-nav="monitor"><svg><use href="#i-monitor"/></svg>Monitor</a>
+  <a href="#/monitor" data-nav="monitor"><svg><use href="#i-monitor"/></svg>Home</a>
   <a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg>Events</a>
+  <a href="#/record" data-nav="record"><svg><use href="#i-record"/></svg>Record</a>
   <a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg>Devices</a>
   <a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg>Settings</a>
 </nav>

@@ -1,0 +1,149 @@
+2026-10-06 13:22:35,749 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-06 13:22:42,007 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 13:22:43,614 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-10-06 13:22:44,614 ERROR imu_loop crashed, restarting:
+Traceback (most recent call last):
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 81, in runner
+    fn()
+    ~~^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 137, in imu_loop
+    dyn = detector.add_acc(ts, vals)
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 69, in add_acc
+    self._start(float(dyn.max()), "impact rule")
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 135, in _start
+    self.event_id = db.log_event(s["room_name"], peak, detector)
+                    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\db.py", line 80, in log_event
+    cur = c.execute(
+        "INSERT INTO events (ts, room, status, peak_accel, confidence, detector) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (time.time(), room, VERIFYING, peak_accel, confidence, detector))
+sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
+
+2026-10-06 13:22:56,223 ERROR imu_loop crashed, restarting:
+Traceback (most recent call last):
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 81, in runner
+    fn()
+    ~~^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 137, in imu_loop
+    dyn = detector.add_acc(ts, vals)
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 69, in add_acc
+    self._start(float(dyn.max()), "impact rule")
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 135, in _start
+    self.event_id = db.log_event(s["room_name"], peak, detector)
+                    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\db.py", line 80, in log_event
+    cur = c.execute(
+        "INSERT INTO events (ts, room, status, peak_accel, confidence, detector) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (time.time(), room, VERIFYING, peak_accel, confidence, detector))
+sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
+
+2026-10-06 13:23:23,706 ERROR imu_loop crashed, restarting:
+Traceback (most recent call last):
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 81, in runner
+    fn()
+    ~~^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 137, in imu_loop
+    dyn = detector.add_acc(ts, vals)
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 69, in add_acc
+    self._start(float(dyn.max()), "impact rule")
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 135, in _start
+    self.event_id = db.log_event(s["room_name"], peak, detector)
+                    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\db.py", line 80, in log_event
+    cur = c.execute(
+        "INSERT INTO events (ts, room, status, peak_accel, confidence, detector) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (time.time(), room, VERIFYING, peak_accel, confidence, detector))
+sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
+
+2026-10-06 13:23:38,952 ERROR imu_loop crashed, restarting:
+Traceback (most recent call last):
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 81, in runner
+    fn()
+    ~~^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 137, in imu_loop
+    dyn = detector.add_acc(ts, vals)
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 69, in add_acc
+    self._start(float(dyn.max()), "impact rule")
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 135, in _start
+    self.event_id = db.log_event(s["room_name"], peak, detector)
+                    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\db.py", line 80, in log_event
+    cur = c.execute(
+        "INSERT INTO events (ts, room, status, peak_accel, confidence, detector) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (time.time(), room, VERIFYING, peak_accel, confidence, detector))
+sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
+
+2026-10-06 13:24:40,237 ERROR imu_loop crashed, restarting:
+Traceback (most recent call last):
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 81, in runner
+    fn()
+    ~~^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 137, in imu_loop
+    dyn = detector.add_acc(ts, vals)
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 69, in add_acc
+    self._start(float(dyn.max()), "impact rule")
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 135, in _start
+    self.event_id = db.log_event(s["room_name"], peak, detector)
+                    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\db.py", line 80, in log_event
+    cur = c.execute(
+        "INSERT INTO events (ts, room, status, peak_accel, confidence, detector) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (time.time(), room, VERIFYING, peak_accel, confidence, detector))
+sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
+
+2026-10-06 13:25:42,098 ERROR imu_loop crashed, restarting:
+Traceback (most recent call last):
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 81, in runner
+    fn()
+    ~~^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\dashboard\app.py", line 137, in imu_loop
+    dyn = detector.add_acc(ts, vals)
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 69, in add_acc
+    self._start(float(dyn.max()), "impact rule")
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\detector.py", line 135, in _start
+    self.event_id = db.log_event(s["room_name"], peak, detector)
+                    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\xcn20\OneDrive\Documents\GitHub\fyp-multimodal-fusion-fall-detection-system\edge\db.py", line 80, in log_event
+    cur = c.execute(
+        "INSERT INTO events (ts, room, status, peak_accel, confidence, detector) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (time.time(), room, VERIFYING, peak_accel, confidence, detector))
+sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
+
+2026-10-06 13:25:43,435 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-10-06 13:25:51,276 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 13:25:55,615 WARNING phone: Can't connect to http://172.20.10.5:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-06 13:27:11,778 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 13:51:07,233 WARNING phone: Can't connect to http://172.20.10.5:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-06 13:55:52,217 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 13:55:52,334 WARNING phone: Can't connect to http://172.20.10.5:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-06 13:56:02,248 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 13:57:43,444 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-06 13:57:49,708 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 14:04:49,081 WARNING phone: Can't connect to http://172.20.10.5:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-06 14:04:51,202 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 14:05:07,173 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-10-06 14:05:15,447 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-06 14:06:41,721 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-10-06 14:06:51,092 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 14:19:34,118 WARNING phone: Can't connect to http://172.20.10.5:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-06 14:27:02,164 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 15:53:55,858 WARNING phone: Can't connect to http://172.20.10.5:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-06 17:45:38,555 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-06 18:48:17,560 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-06 18:48:23,782 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-07 14:13:32,175 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-07 14:13:38,403 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-07 20:41:01,195 INFO dashboard started, thermal=webcam phone=http://172.20.10.5:8080
+2026-10-07 20:41:07,421 WARNING phone: No answer from http://172.20.10.5:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.

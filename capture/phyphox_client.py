@@ -6,42 +6,126 @@ from config import PHONE_URL, IMU_STREAMS, USE_MOCK_IMU
 
 
 class PhyphoxClient:
+    """Reads the phone over Wi-Fi. All streams are fetched in ONE request per
+    poll: Phyphox's web server on the phone is slow, and several requests per
+    poll make it fall behind and time out, especially during fast movement."""
+
     def __init__(self, url=PHONE_URL, streams=IMU_STREAMS):
-        self.url = url
+        self.url = url.rstrip("/")
         self.streams = streams
-        self.last_t = {name: -1.0 for name in streams}   # phone time of last sample we got
+        self.last_t = {name: None for name in streams}   # phone time of last sample we got
+        self.empty_polls = {name: 0 for name in streams}
         self.errors = 0
+        self.fails_in_a_row = 0
+        self.problem = None          # plain-English reason when data isn't coming in
+        self._buffer_names = None
+
+    def _get(self, query, timeout=2.0):
+        r = requests.get(f"{self.url}/get?{query}", timeout=timeout)
+        r.raise_for_status()
+        return r.json()
+
+    def available_buffers(self):
+        """Buffer names the current Phyphox experiment actually has (asked once)."""
+        if self._buffer_names is None:
+            try:
+                cfg = requests.get(f"{self.url}/config", timeout=2.0).json()
+                self._buffer_names = [b["name"] for b in cfg.get("buffers", []) if "name" in b]
+            except Exception:
+                return []
+        return self._buffer_names
+
+    @staticmethod
+    def _values(buf, key):
+        entry = buf.get(key) if isinstance(buf, dict) else None
+        vals = entry.get("buffer") if isinstance(entry, dict) else None
+        return vals if isinstance(vals, list) else None
 
     def poll(self):
+        """Returns {stream: (laptop_timestamps, values)} for new samples. Never raises."""
         out = {}
-        for name, s in self.streams.items():
-            tbuf, chans = s["time"], s["channels"]
-            t0 = self.last_t[name]
-            query = f"{tbuf}={t0}" + "".join(f"&{c}={t0}|{tbuf}" for c in chans)
-            try:
-                r = requests.get(f"{self.url}/get?{query}", timeout=1.0)
-                r.raise_for_status()
-                buf = r.json()["buffer"]
-                times = buf[tbuf]["buffer"]
-                cols = [buf[c]["buffer"] for c in chans]
-            except (requests.RequestException, KeyError, ValueError):
-                self.errors += 1
-                continue
+        try:
+            # first poll: start from the phone's newest sample instead of downloading the whole history
+            fresh = [n for n, t in self.last_t.items() if t is None]
+            if fresh:
+                q = "&".join(self.streams[n]["time"] for n in fresh)
+                buf = self._get(q).get("buffer") or {}
+                for n in fresh:
+                    v = self._values(buf, self.streams[n]["time"])
+                    self.last_t[n] = v[-1] if v and v[-1] is not None else -1.0
+
+            parts = []
+            for name, s in self.streams.items():
+                t0, tbuf = self.last_t[name], s["time"]
+                parts.append(f"{tbuf}={t0}")
+                parts += [f"{c}={t0}|{tbuf}" for c in s["channels"]]
+            data = self._get("&".join(parts))
             arrived = time.time()
+            self.fails_in_a_row = 0
+        except requests.Timeout:
+            return self._failed(f"No answer from {self.url}. The phone and laptop must be on the same Wi-Fi "
+                                "(campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the "
+                                "phone screen on with Phyphox in front, and close any browser tab showing Phyphox.")
+        except requests.ConnectionError:
+            return self._failed(f"Can't connect to {self.url}. Check the address Phyphox shows and that "
+                                "remote access is still on.")
+        except Exception as e:                       # bad/half reply, odd JSON...
+            return self._failed(f"Unexpected reply from the phone ({type(e).__name__}). Retrying.")
 
-            n = min([len(times)] + [len(c) for c in cols])
-            if n == 0:
-                continue
-            times = np.array(times[:n], dtype=float)
-            vals = np.array([c[:n] for c in cols], dtype=float).T
-            keep = ~np.isnan(times) & ~np.isnan(vals).any(axis=1) & (times > t0)
-            times, vals = times[keep], vals[keep]
-            if len(times) == 0:
-                continue
+        buf = data.get("buffer") or {}
+        status = data.get("status") or {}
+        problems = []
+        if status.get("measuring") is False:
+            problems.append("Phyphox is open but not measuring. Press the play button in the app.")
 
-            self.last_t[name] = times[-1]
-            out[name] = (arrived - (times[-1] - times), vals)
+        for name, s in self.streams.items():
+            tbuf, chans, t0 = s["time"], s["channels"], self.last_t[name]
+            times = self._values(buf, tbuf)
+            cols = [self._values(buf, c) for c in chans]
+            if times is None or any(c is None for c in cols):
+                have = self.available_buffers()
+                missing = [b for b in [tbuf] + chans if b not in have] if have else [tbuf] + chans
+                if not missing:
+                    continue              # the names exist, this reply was just incomplete
+                problems.append(f"This Phyphox experiment has no {', '.join(missing)}. "
+                                + (f"It has: {', '.join(have[:12])}. Use an experiment with Accelerometer "
+                                   "and Gyroscope, or update IMU_STREAMS in config.py." if have else ""))
+                continue
+            try:
+                n = min([len(times)] + [len(c) for c in cols])
+                times_a = np.array(times[:n], dtype=float)
+                vals = np.array([c[:n] for c in cols], dtype=float).T.reshape(-1, len(chans))
+                keep = ~np.isnan(times_a) & ~np.isnan(vals).any(axis=1) & (times_a > t0)
+                times_a, vals = times_a[keep], vals[keep]
+            except (TypeError, ValueError):
+                continue
+            if len(times_a) == 0:
+                # Phyphox experiment restarted? Its clock went back to 0, so "newer than t0"
+                # never matches again. Check now and then and start over if so.
+                self.empty_polls[name] += 1
+                if self.empty_polls[name] % 10 == 0:
+                    try:
+                        latest = self._values(self._get(tbuf, timeout=1.0).get("buffer") or {}, tbuf)
+                        if latest and latest[-1] is not None and latest[-1] < t0:
+                            self.last_t[name] = None
+                    except Exception:
+                        pass
+                continue
+            self.empty_polls[name] = 0
+            self.last_t[name] = float(times_a[-1])
+            out[name] = (arrived - (times_a[-1] - times_a), vals)
+
+        # the accelerometer drives detection; a missing gyro only shows on the Devices page
+        self.problem = problems[0] if problems and "acc" not in out else None
         return out
+
+    def _failed(self, reason):
+        self.errors += 1
+        self.fails_in_a_row += 1
+        # one dropped reply is normal on Wi-Fi; only report it if it keeps happening
+        if self.fails_in_a_row >= 3:
+            self.problem = reason
+        return {}
 
 
 class MockPhyphox:
@@ -87,6 +171,9 @@ if __name__ == "__main__":
     client = make_imu_client()
     print("mock" if USE_MOCK_IMU else f"phone at {PHONE_URL}", "- ctrl+C to stop")
     while True:
-        for name, (ts, vals) in client.poll().items():
+        got = client.poll()
+        for name, (ts, vals) in got.items():
             print(f"{name}: {len(ts)} new samples, last = {np.round(vals[-1], 2)}")
+        if getattr(client, "problem", None):
+            print("PROBLEM:", client.problem)
         time.sleep(0.5)

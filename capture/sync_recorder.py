@@ -55,8 +55,11 @@ def thermal_loop(cam, buf, stop):
 
 def imu_loop(client, buf, stop):
     while not stop.is_set():
-        for name, (ts, vals) in client.poll().items():
-            buf.add_imu(name, ts, vals)
+        try:
+            for name, (ts, vals) in client.poll().items():
+                buf.add_imu(name, ts, vals)
+        except Exception as e:          # never let one bad reply stop the recording
+            print(f"  (phone read failed: {e}, retrying)")
         time.sleep(0.05)
 
 

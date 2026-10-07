@@ -34,6 +34,7 @@ def init_db():
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             ts          REAL NOT NULL,     -- when the possible fall was detected
             room        TEXT NOT NULL,
+            event_type  TEXT NOT NULL DEFAULT 'possible_fall',
             status      TEXT NOT NULL,     -- verifying/confirmed/acknowledged/recovered/cancelled
             after_fall  TEXT,              -- what the person did during verification
             peak_accel  REAL,              -- m/s^2 away from normal at impact
@@ -48,6 +49,7 @@ def init_db():
             samples INTEGER NOT NULL
         )""")
         c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS activity_state (minute INTEGER PRIMARY KEY, state TEXT NOT NULL)")
         # databases made by the first dashboard version have older columns
         cols = {r[1] for r in c.execute("PRAGMA table_info(events)")}
         for col, kind in (("after_fall", "TEXT"), ("posture", "TEXT"), ("resolved_ts", "REAL")):
@@ -77,9 +79,10 @@ def save_settings(changes):
 # ---------------------------------------------------------------- events
 def log_event(room, peak_accel, detector, confidence=None):
     with _lock, _conn() as c:
+        # event_type is filled too: databases from the first dashboard version require it
         cur = c.execute(
-            "INSERT INTO events (ts, room, status, peak_accel, confidence, detector) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO events (ts, room, event_type, status, peak_accel, confidence, detector) "
+            "VALUES (?, ?, 'possible_fall', ?, ?, ?, ?)",
             (time.time(), room, VERIFYING, peak_accel, confidence, detector))
         return cur.lastrowid
 
@@ -149,9 +152,19 @@ def add_activity(minute, level, samples):
         c.execute("INSERT OR REPLACE INTO activity VALUES (?, ?, ?)", (minute, level, samples))
 
 
+def set_minute_state(minute, state):
+    """The activity seen most during that minute (standing, walking, ...)."""
+    with _lock, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO activity_state VALUES (?, ?)", (minute, state))
+
+
 def activity_today():
     start = int(_start_of_today() // 60)
     with _lock, _conn() as c:
         rows = c.execute("SELECT minute, level FROM activity WHERE minute >= ? ORDER BY minute",
                          (start,)).fetchall()
-    return {"start": start * 60, "minutes": [[r["minute"] - start, round(r["level"], 3)] for r in rows]}
+        states = c.execute("SELECT minute, state FROM activity_state WHERE minute >= ? ORDER BY minute",
+                           (start,)).fetchall()
+    return {"start": start * 60,
+            "minutes": [[r["minute"] - start, round(r["level"], 3)] for r in rows],
+            "states": [[r["minute"] - start, r["state"]] for r in states]}

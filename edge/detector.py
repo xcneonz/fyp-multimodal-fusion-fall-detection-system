@@ -2,12 +2,15 @@
 Rule-based fall detector used until the CNN+LSTM model is trained.
 
     idle --impact--> verifying --(time up)--> confirmed --(acknowledge)--> idle
-                         |                        \--(false alarm)--> idle
+                         |                        +--(false alarm)--> idle
                          |--(person moving, not lying)--> recovered -> idle
-                         \--(caregiver cancels)--> cancelled -> idle
+                         +--(caregiver cancels)--> cancelled -> idle
 
-Two ways in: an impact, or lying still on the floor for LYING_ALERT_SEC
-(slow collapses often have no hard impact).
+Three ways in:
+  - an impact on the phone
+  - the thermal view going from upright to lying within a couple of seconds
+    (works even when the phone isn't worn)
+  - lying still on the floor for LYING_ALERT_SEC (slow collapses have no hard impact)
 
 Impact = phone acceleration jumps far from its normal level (works whether
 Phyphox includes gravity or not, because "normal" is learned from the last
@@ -22,6 +25,8 @@ from collections import deque
 import numpy as np
 
 from config import IMPACT_THRESHOLDS, LYING_ALERT_SEC, STILLNESS_STD, STALE_AFTER_SEC
+
+DROP_SEC = 2.5          # upright -> lying faster than this counts as a possible fall
 from edge import db
 
 MOVING_STD = 0.35        # m/s^2, above this the person counts as moving
@@ -39,6 +44,8 @@ class Detector:
         self.posture_t = None
         self.lying_since = None
         self.lying_armed = True       # re-arms once the person is no longer lying
+        self.last_upright_t = None
+        self.paused = False           # True while recording training data
         self.minute = None
         self.minute_sum = 0.0
         self.minute_n = 0
@@ -65,16 +72,22 @@ class Detector:
 
             enough_history = len(self.mag) > 50
             threshold = IMPACT_THRESHOLDS.get(self.get_settings()["sensitivity"], 12.0)
-            if self.state == "idle" and enough_history and dyn.max() > threshold:
+            if self.state == "idle" and not self.paused and enough_history and dyn.max() > threshold:
                 self._start(float(dyn.max()), "impact rule")
             return dyn
 
     def set_posture(self, posture):
         with self.lock:
             now = time.time()
+            if posture == "upright":
+                self.last_upright_t = now
             if posture == "lying":
                 if self.lying_since is None:
                     self.lying_since = now
+                    quick_drop = self.last_upright_t is not None and now - self.last_upright_t < DROP_SEC
+                    if quick_drop and self.state == "idle" and not self.paused:
+                        self.lying_armed = False      # this lying spell is already being handled
+                        self._start(None, "posture drop")
             elif posture != "none":           # a dropped frame shouldn't reset the timer
                 self.lying_since = None
                 self.lying_armed = True
@@ -144,7 +157,7 @@ class Detector:
 
     def tick(self):
         with self.lock:
-            if (self.state == "idle" and self.lying_armed and self._lying_for() >= LYING_ALERT_SEC
+            if (self.state == "idle" and not self.paused and self.lying_armed and self._lying_for() >= LYING_ALERT_SEC
                     and self.activity() != "moving"):
                 self.lying_armed = False
                 self._start(None, "lying rule")
