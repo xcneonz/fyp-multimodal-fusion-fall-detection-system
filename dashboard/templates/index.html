@@ -12,9 +12,9 @@
 </script>
 <link rel="icon" id="favicon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101316'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFB98F'/%3E%3C/svg%3E">
 <link rel="preload" href="{{ url_for('static', filename='fonts/mona-sans-latin-wdth-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ asset('style.css') }}">
 </head>
-<body data-view="monitor" data-alert="connecting">
+<body data-view="monitor" data-alert="connecting" data-role="{{ me.role }}">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-monitor" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol>
@@ -44,14 +44,36 @@
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
   <symbol id="i-footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" /> <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" /> <path d="M16 17h4" /> <path d="M4 13h4" /></symbol>
   <symbol id="i-rewind" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L7.5 3.64A1 1 0 0 0 6 4.5z" /></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="m21 3-7 7" /><path d="m3 21 7-7" /><path d="M9 21H3v-6" /></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path d="m14 10 7-7" /><path d="M20 10h-6V4" /><path d="m3 21 7-7" /><path d="M4 14h6v6" /></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /> <path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></symbol>
   <symbol id="i-cam" viewBox="0 0 24 24"><path d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97" /> <path d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z" /> <path d="M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15" /> <path d="M2 21v-4" /> <path d="M7 9h.01" /></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol>
+  <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M13.4 2H6.6A2.6 2.6 0 0 0 4 4.6v14.8A2.6 2.6 0 0 0 6.6 22h10.8a2.6 2.6 0 0 0 2.6-2.6V8.6Z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h8" /> <path d="M8 17h5" /></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol>
+  <symbol id="i-call" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" /> <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" /> <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" /> <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /> <path d="m21.854 2.147-10.94 10.939" /></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" /> <path d="m21 2-9.6 9.6" /> <circle cx="7.5" cy="15.5" r="5.5" /></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 18V5" /> <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /> <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" /> <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" /> <path d="M18 18a4 4 0 0 0 2-7.464" /> <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" /> <path d="M6 18a4 4 0 0 1-2-7.464" /> <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" /></symbol>
   <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" /></symbol>
 </svg>
+
+<!-- refraction for the glass controls floating over the heat view (Chromium; other browsers fall back to blur) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="glass" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="11" result="noise" />
+    <feGaussianBlur in="noise" stdDeviation="2.5" result="soft" />
+    <feDisplacementMap in="SourceGraphic" in2="soft" scale="46" xChannelSelector="R" yChannelSelector="G" />
+  </filter>
+</svg>
+<div class="wave" id="wave" aria-hidden="true"></div>
 
 <a class="skip" href="#content">Skip to content</a>
 
@@ -67,12 +89,15 @@
     <ul class="nav-list">
       <li><a href="#/monitor" data-nav="monitor"><svg><use href="#i-monitor"/></svg><span>Home</span></a></li>
       <li><a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg><span>Events</span><b class="nav-count" id="nav-count" hidden>1</b></a></li>
-      <li><a href="#/record" data-nav="record"><svg><use href="#i-record"/></svg><span>Record</span><i class="nav-dot nav-rec" id="nav-rec" hidden title="Recording"></i></a></li>
-      <li><a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg><span>Devices</span><i class="nav-dot nav-warn" id="nav-warn" hidden title="A device needs attention"></i></a></li>
+      <li><a href="#/care" data-nav="care"><svg><use href="#i-notebook"/></svg><span>Care log</span><b class="nav-count nav-req" id="nav-req" hidden>1</b></a></li>
+      <li data-roles="admin"><a href="#/record" data-nav="record"><svg><use href="#i-record"/></svg><span>Record</span><i class="nav-dot nav-rec" id="nav-rec" hidden title="Recording"></i></a></li>
+      <li data-roles="admin caregiver"><a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg><span>Devices</span><i class="nav-dot nav-warn" id="nav-warn" hidden title="A device needs attention"></i></a></li>
+      <li data-roles="admin caregiver"><a href="#/model" data-nav="model"><svg><use href="#i-brain"/></svg><span>AI model</span></a></li>
+      <li data-roles="admin"><a href="#/people" data-nav="people"><svg><use href="#i-users"/></svg><span>People</span></a></li>
       <li><a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></a></li>
     </ul>
-    <div class="rail-foot" title="Heat only. Nothing leaves this laptop.">
-      <svg><use href="#i-lock"/></svg><span>On this laptop only</span>
+    <div class="rail-foot" title="Heat only. Everything is stored on the laptop at home.">
+      <svg><use href="#i-lock"/></svg><span>Data stays at home</span>
     </div>
   </nav>
 
@@ -83,11 +108,22 @@
         <p id="greeting">Hello</p>
       </div>
       <div class="top-tools">
-        <a href="#/devices" class="chip" id="pill-phone"><i class="dot"></i><span>Phone</span></a>
-        <a href="#/devices" class="chip" id="pill-thermal"><i class="dot"></i><span>Thermal</span></a>
+        <button class="chip duty" id="duty-btn" type="button" data-roles="caregiver" aria-pressed="false"><i class="dot"></i><span>Off duty</span></button>
+        <a href="#/devices" class="chip" id="pill-phone" data-roles="admin caregiver"><i class="dot"></i><span>IMU</span></a>
+        <a href="#/devices" class="chip" id="pill-thermal" data-roles="admin caregiver"><i class="dot"></i><span>Thermal</span></a>
+        <button class="icon-btn" id="focus-btn" title="Focus view (F)" data-roles="admin caregiver"><svg><use href="#i-expand"/></svg><span class="sr">Focus view</span></button>
         <button class="icon-btn" id="theme-btn" title="Theme"><svg><use href="#i-auto"/></svg><span class="sr">Change theme</span></button>
-        <button class="icon-btn" id="sound-btn" aria-pressed="false" title="Alert sound is off"><svg><use href="#i-bell-off"/></svg><span class="sr">Alert sound</span></button>
+        <button class="icon-btn" id="sound-btn" aria-pressed="false" title="Alert sound is off" data-roles="admin caregiver"><svg><use href="#i-bell-off"/></svg><span class="sr">Alert sound</span></button>
         <time class="clock" id="clock"></time>
+        <details class="me" id="me-menu">
+          <summary class="me-btn" aria-label="Your account"><span class="avatar" id="me-avatar">?</span></summary>
+          <div class="me-pop" role="menu">
+            <div class="me-head"><span class="avatar avatar-lg" id="me-avatar-lg">?</span><div><b id="me-name"></b><span id="me-role"></span></div></div>
+            <label class="switch me-duty" data-roles="caregiver"><input type="checkbox" id="me-duty" role="switch"><span class="switch-ui" aria-hidden="true"></span><span><b>On duty</b><small id="me-duty-help">Alerts come to you first</small></span></label>
+            <a href="#/settings" class="me-item" id="me-account" role="menuitem"><svg><use href="#i-key"/></svg>Account and password</a>
+            <button class="me-item" id="me-signout" type="button" role="menuitem"><svg><use href="#i-logout"/></svg>Sign out</button>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -114,7 +150,15 @@
                 <button role="radio" aria-checked="true" data-mode="heat">Heat</button>
                 <button role="radio" aria-checked="false" data-mode="terrain">3D</button>
               </div>
-              <span class="tag" id="thermal-badge" title="Heat only. No picture is taken or stored.">Thermal</span>
+              <div class="src-pick" id="src-pick">
+                <button type="button" class="tag src-btn" id="thermal-badge" aria-haspopup="true" aria-expanded="false" title="Heat only. No picture is taken or stored.">Thermal</button>
+                <div class="src-menu" id="src-menu" role="menu" aria-label="Heat source" hidden>
+                  <p class="src-menu-title">Heat source</p>
+                  <button type="button" role="menuitemradio" aria-checked="false" data-src="webcam"><b>Webcam</b><small>Simulated thermal, until the camera arrives</small></button>
+                  <button type="button" role="menuitemradio" aria-checked="false" data-src="mlx90640"><b>Thermal camera</b><small>The real MLX90640, through the Pico</small></button>
+                  <button type="button" role="menuitemradio" aria-checked="false" data-src="synthetic"><b>Test pattern</b><small>No hardware needed</small></button>
+                </div>
+              </div>
             </div>
           </div>
           <figcaption class="stage-bottom">
@@ -136,7 +180,7 @@
 
         <section class="status" id="hero" data-state="connecting" aria-live="assertive" aria-atomic="true">
           <p class="status-kicker"><svg id="hero-icon"><use href="#i-pause"/></svg><span id="hero-kicker">Connecting</span></p>
-          <h2 id="hero-title">One moment</h2>
+          <h2 class="fit" id="hero-title">One moment</h2>
           <p class="status-detail" id="hero-detail">Waiting for the monitoring service on this laptop.</p>
           <div class="countdown" id="hero-countdown" hidden>
             <b class="ticker" id="hero-count" aria-live="off">25</b>
@@ -158,12 +202,18 @@
             </g>
           </svg>
           <div class="act-text">
-            <h3 id="act-word" aria-live="polite">Not in view</h3>
+            <h3 class="fit" id="act-word" aria-live="polite">Not in view</h3>
             <p id="act-for">–</p>
             <ul class="evidence">
               <li><svg><use href="#i-cam"/></svg><span id="ev-camera">–</span></li>
               <li><svg><use href="#i-phone"/></svg><span id="ev-phone">–</span></li>
             </ul>
+            <div class="ai-line" id="ai-line" hidden>
+              <svg><use href="#i-brain"/></svg>
+              <span class="ai-word">AI <b id="ai-top-pct">–</b> sure</span>
+              <i class="ai-meter" title="How likely the AI thinks this is a fall"><i id="ai-fall-bar"></i><i class="ai-thr" id="ai-thr"></i></i>
+              <span class="ai-fall">fall <b id="ai-fall-pct">–</b></span>
+            </div>
           </div>
           <div class="ribbon-wrap">
             <div class="ribbon" id="ribbon" aria-hidden="true"></div>
@@ -171,9 +221,17 @@
           </div>
         </div>
 
+        <section class="care" id="care" aria-labelledby="h-care">
+          <header class="sec-head"><h3 id="h-care">Care team</h3><a href="#/care" class="link">Care log<svg><use href="#i-chevron"/></svg></a></header>
+          <ul class="duty-list" id="duty-list"></ul>
+          <div class="last-check" id="last-check"></div>
+          <div class="care-requests" id="care-requests"></div>
+          <div class="care-actions" id="care-actions"></div>
+        </section>
+
         <dl class="facts-row">
-          <div><dt>Falls today</dt><dd id="fact-falls">–</dd></div>
-          <div><dt>False alarms</dt><dd id="fact-fa">–</dd></div>
+          <div><dt>Falls today</dt><dd class="ticker" id="fact-falls">–</dd></div>
+          <div><dt>False alarms</dt><dd class="ticker" id="fact-fa">–</dd></div>
           <div><dt>Watching since</dt><dd id="fact-since">–</dd></div>
         </dl>
 
@@ -184,12 +242,13 @@
 
         <div class="quick">
           <button class="btn btn-quiet btn-sm" id="qa-test" type="button"><svg><use href="#i-flask"/></svg>Test alert</button>
-          <a class="btn btn-quiet btn-sm" href="#/record"><svg><use href="#i-record"/></svg>Record</a>
+          <a class="btn btn-quiet btn-sm" href="#/record" data-roles="admin"><svg><use href="#i-record"/></svg>Record</a>
+          <a class="btn btn-quiet btn-sm" href="#/care" data-roles="caregiver"><svg><use href="#i-notebook"/></svg>Check in</a>
           <a class="btn btn-quiet btn-sm" href="/api/events.csv" download><svg><use href="#i-download"/></svg>Export</a>
         </div>
 
         <div class="under">
-          <section class="strip" aria-label="Movement from the phone">
+          <section class="strip" aria-label="Movement from the IMU">
             <div class="trace">
               <div class="trace-top"><h3>Motion</h3><span class="trace-val"><output id="val-motion">–</output><small>m/s²</small></span></div>
               <canvas class="strip-canvas" id="trace-motion" aria-label="Motion over the last 12 seconds"></canvas>
@@ -219,7 +278,7 @@
     <section class="view" id="view-events" aria-label="Events" hidden>
       <header class="view-head">
         <div><h2>Events</h2><p>Every possible fall, what happened next, and how fast someone responded.</p></div>
-        <a class="btn btn-quiet" href="/api/events.csv" download><svg><use href="#i-download"/></svg>Export CSV</a>
+        <a class="btn btn-quiet" href="/api/events.csv" download data-roles="admin caregiver"><svg><use href="#i-download"/></svg>Export CSV</a>
       </header>
       <div class="seg" role="radiogroup" aria-label="Show" id="event-filter">
         <button role="radio" aria-checked="true" data-kind="all">All</button>
@@ -227,18 +286,74 @@
         <button role="radio" aria-checked="false" data-kind="false_alarms">False alarms</button>
         <button role="radio" aria-checked="false" data-kind="tests">Tests</button>
       </div>
-      <div class="table-wrap">
-        <table class="table">
-          <thead><tr><th>When</th><th>What happened</th><th>After the fall</th><th>Posture</th><th class="num">Impact</th><th class="num">Response</th></tr></thead>
-          <tbody id="events-body"></tbody>
-        </table>
+      <div class="review">
+        <ol class="incident-list" id="events-body" aria-label="Events"></ol>
+        <article class="incident" id="incident" aria-live="polite">
+          <div class="incident-empty" id="incident-empty">
+            <svg><use href="#i-events"/></svg>
+            <p><b>Pick an event to review it.</b>Every possible fall from now on keeps a 16-second clip: 10 seconds before and 6 after.</p>
+          </div>
+          <div class="incident-body" id="incident-body" hidden>
+            <header class="incident-head">
+              <div>
+                <p class="incident-kicker" id="inc-kicker"></p>
+                <h3 class="fit" id="inc-title"></h3>
+              </div>
+              <span class="tag-s" id="inc-tag"></span>
+            </header>
+            <div class="player" id="player">
+              <div class="player-screen">
+                <canvas id="inc-thermal" aria-label="Replay of the thermal view around this event"></canvas>
+                <span class="tag player-badge" id="inc-moment">Before</span>
+                <div class="player-none" id="inc-noclip" hidden>No clip for this event. Clips are saved for every possible fall from now on.</div>
+              </div>
+              <div class="player-bar" id="player-bar">
+                <button class="icon-btn play" id="inc-play" type="button" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+                <div class="player-track">
+                  <canvas id="inc-motion" aria-label="IMU motion during the clip. Drag to move through the clip."></canvas>
+                  <input type="range" id="inc-scrub" min="0" max="1000" value="0" aria-label="Position in the clip">
+                </div>
+                <span class="player-time" id="inc-time">0.0 s</span>
+                <button class="chip speed" id="inc-speed" type="button" title="Playback speed">1×</button>
+              </div>
+            </div>
+            <div class="incident-grid">
+              <section>
+                <h4>What happened</h4>
+                <ol class="steps" id="inc-steps"></ol>
+              </section>
+              <section>
+                <h4>Details</h4>
+                <dl class="facts" id="inc-facts"></dl>
+              </section>
+            </div>
+            <section class="inc-notes" id="inc-notes">
+              <h4>Notes from the care team</h4>
+              <ol class="note-list" id="inc-note-list"></ol>
+              <form class="note-form" id="inc-note-form" data-roles="admin caregiver" novalidate>
+                <input id="inc-note-text" maxlength="600" placeholder="What did you find? e.g. Sitting by the sofa, no injury" aria-label="Add a note about this event" autocomplete="off">
+                <button class="btn btn-quiet" type="submit">Add note</button>
+              </form>
+            </section>
+            <section class="teach" id="inc-teach" data-roles="admin caregiver">
+              <div>
+                <h4>Teach the model</h4>
+                <p id="inc-teach-help">Save this clip as a training example. Real false alarms are the most valuable examples the model can learn from.</p>
+              </div>
+              <div class="teach-row">
+                <select id="inc-label" aria-label="What really happened"></select>
+                <button class="btn btn-primary" id="inc-save" type="button">Save to training data</button>
+              </div>
+            </section>
+          </div>
+        </article>
       </div>
     </section>
 
     <!-- ===================================================== RECORD -->
     <section class="view" id="view-record" aria-label="Record training data" hidden>
       <header class="view-head">
-        <div><h2>Record training data</h2><p>Each recording saves the heat map and phone motion together, already synced, in the format the model trains on.</p></div>
+        <div><h2>Record training data</h2><p>Each recording saves the heat map and IMU motion together, already synced, in the format the model trains on.</p></div>
         <div class="rec-total" id="rec-total"></div>
       </header>
       <div class="rec-layout">
@@ -247,7 +362,7 @@
           <div class="rec-group"><h3>Falls <small>on a mattress only</small></h3><div class="tiles" id="tiles-fall"></div></div>
           <div class="rec-group"><h3>Recent recordings</h3>
             <div class="table-wrap">
-              <table class="table"><thead><tr><th>Activity</th><th>Recorded</th><th>Thermal</th><th class="num">Frames</th><th class="num">Phone samples</th><th></th></tr></thead><tbody id="rec-recent"></tbody></table>
+              <table class="table"><thead><tr><th>Activity</th><th>Recorded</th><th>Thermal</th><th class="num">Frames</th><th class="num">IMU samples</th><th></th></tr></thead><tbody id="rec-recent"></tbody></table>
             </div>
           </div>
         </div>
@@ -255,7 +370,7 @@
           <div class="studio-preview"><canvas id="rec-thermal" width="640" height="480" aria-label="Live heat view"></canvas><span class="tag studio-act" id="rec-act">–</span></div>
           <div class="studio-body">
             <p class="studio-kicker" id="studio-kicker">Pick an activity</p>
-            <h3 id="studio-name">Nothing selected</h3>
+            <h3 class="fit" id="studio-name">Nothing selected</h3>
             <p class="studio-how" id="studio-how">Choose what you're about to do. Then press Record, or the space bar.</p>
             <p class="studio-safety" id="studio-safety" hidden>Fall onto a mattress or thick mat only. Have someone nearby for backward falls.</p>
             <div class="ring-wrap">
@@ -280,7 +395,7 @@
       <header class="view-head"><div><h2>Devices</h2><p>What each sensor is sending right now. Start here when something looks wrong.</p></div></header>
       <div class="devices">
         <article class="device" id="dev-phone">
-          <header><svg class="dev-icon"><use href="#i-phone"/></svg><div><h3>Wearable phone</h3><p class="dev-state" id="dev-phone-state">–</p></div></header>
+          <header><svg class="dev-icon"><use href="#i-phone"/></svg><div><h3>Wearable IMU</h3><p class="dev-state" id="dev-phone-state">–</p></div></header>
           <canvas class="raw-canvas" id="raw-acc" aria-label="Raw accelerometer axes"></canvas>
           <div class="raw-key"><span><i style="--c: var(--t1)"></i>X</span><span><i style="--c: var(--t2)"></i>Y</span><span><i style="--c: var(--t3)"></i>Z</span><span class="muted">acceleration, m/s²</span></div>
           <dl class="facts" id="dev-phone-facts"></dl>
@@ -288,6 +403,11 @@
         </article>
         <article class="device" id="dev-thermal">
           <header><svg class="dev-icon"><use href="#i-thermal"/></svg><div><h3 id="dev-thermal-title">Thermal sensor</h3><p class="dev-state" id="dev-thermal-state">–</p></div></header>
+          <div class="seg src-switch" role="radiogroup" aria-label="Thermal source" id="thermal-switch" data-roles="admin">
+            <button type="button" role="radio" aria-checked="false" data-src="webcam">Webcam</button>
+            <button type="button" role="radio" aria-checked="false" data-src="mlx90640">Thermal camera</button>
+            <button type="button" role="radio" aria-checked="false" data-src="synthetic">Test pattern</button>
+          </div>
           <canvas class="mini-thermal" id="mini-thermal" width="640" height="480" aria-label="Small live heat view"></canvas>
           <dl class="facts" id="dev-thermal-facts"></dl>
           <div class="hint" id="dev-thermal-hint" hidden></div>
@@ -296,21 +416,168 @@
         <article class="device" id="dev-laptop">
           <header><svg class="dev-icon"><use href="#i-laptop"/></svg><div><h3>This laptop</h3><p class="dev-state ok">Processing on device</p></div></header>
           <dl class="facts" id="dev-laptop-facts"></dl>
-          <div class="hint hint-quiet">Nothing is uploaded. Events and settings live in <code>data/events.db</code>, recordings in <code>data/raw</code>, problems in <code>data/dashboard.log</code>.</div>
+          <div class="hint hint-quiet">Nothing leaves this laptop. Events, settings, clips and recordings are all stored in the project's data folder.</div>
         </article>
       </div>
+    </section>
+
+    <!-- ===================================================== CARE LOG -->
+    <section class="view" id="view-care" aria-label="Care log" hidden>
+      <header class="view-head">
+        <div><h2>Care log</h2><p id="care-intro">Check-ins, notes and alerts in one place, so everyone knows how the day went.</p></div>
+      </header>
+      <div class="care-layout">
+        <aside class="care-side">
+          <form class="composer" id="composer" data-roles="admin caregiver" novalidate>
+            <div class="seg" role="radiogroup" aria-label="What are you adding" id="composer-kind">
+              <button type="button" role="radio" aria-checked="true" data-kind="checkin">Check-in</button>
+              <button type="button" role="radio" aria-checked="false" data-kind="note">Note</button>
+            </div>
+            <textarea id="composer-text" rows="3" maxlength="600" placeholder="How is she doing? e.g. Had lunch, watching TV" aria-label="Check-in message"></textarea>
+            <div class="chips-row" id="composer-quick" aria-label="Quick check-ins">
+              <button type="button" class="pill">All good</button><button type="button" class="pill">Had a meal</button><button type="button" class="pill">Took medicine</button><button type="button" class="pill">Went for a walk</button><button type="button" class="pill">Resting</button>
+            </div>
+            <div class="composer-row"><small class="muted" id="composer-help">Family members see check-ins and notes.</small><button class="btn btn-primary" type="submit"><svg><use href="#i-send"/></svg><span id="composer-btn">Post check-in</span></button></div>
+          </form>
+
+          <form class="composer ask" id="ask-form" data-roles="family" novalidate>
+            <h3>Ask for a check-in</h3>
+            <p class="muted">The caregiver on duty looks in and replies here. You'll get a notification when they do.</p>
+            <textarea id="ask-text" rows="2" maxlength="600" placeholder="Optional: anything you'd like them to check" aria-label="Message for the caregiver"></textarea>
+            <button class="btn btn-primary" type="submit"><svg><use href="#i-hand"/></svg>Ask for a check-in</button>
+          </form>
+
+          <section class="requests" id="requests" hidden>
+            <h3 id="requests-title">Waiting for a reply</h3>
+            <ol class="request-list" id="request-list"></ol>
+          </section>
+
+          <section class="team">
+            <h3>Care team</h3>
+            <ul class="team-list" id="team-list"></ul>
+          </section>
+        </aside>
+
+        <div class="care-main">
+          <div class="seg" role="radiogroup" aria-label="Show" id="feed-filter">
+            <button role="radio" aria-checked="true" data-kind="all">Everything</button>
+            <button role="radio" aria-checked="false" data-kind="care">Check-ins and notes</button>
+            <button role="radio" aria-checked="false" data-kind="alerts">Alerts</button>
+          </div>
+          <ol class="feed" id="feed" aria-live="polite"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== AI MODEL -->
+    <section class="view" id="view-model" aria-label="AI model" hidden>
+      <header class="view-head">
+        <div><h2>AI model</h2><p>What the model sees right now, and how it scored on people it never trained on.</p></div>
+        <span class="ai-status" id="ai-status"></span>
+      </header>
+
+      <div class="ai-live">
+        <section class="ai-gauge-card" aria-labelledby="h-fallp">
+          <header class="sec-head"><h3 id="h-fallp">Fall probability</h3><span class="muted" id="ai-speed"></span></header>
+          <div class="ai-gauge"><b id="ai-big">–</b><span id="ai-big-label">Waiting for the model</span></div>
+          <p class="ai-evidence" id="ai-evidence" title="The AI can only start a fall check when at least one of these agrees"></p>
+          <canvas id="ai-spark" aria-label="Fall probability over the last 30 seconds"></canvas>
+          <p class="ai-spark-key"><span><i class="k-line"></i>fall probability, last 30 s</span><span><i class="k-thr"></i>alert threshold</span></p>
+        </section>
+        <section class="ai-bars-card" aria-labelledby="h-acts">
+          <header class="sec-head"><h3 id="h-acts">What it thinks is happening</h3><span class="muted">13 activities + standing</span></header>
+          <ol class="ai-bars" id="ai-bars"></ol>
+        </section>
+      </div>
+
+      <section class="ai-controls">
+        <div class="field" data-roles="admin">
+          <span id="lbl-mode">Who decides when to check for a fall</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-mode" id="ai-mode">
+            <button type="button" role="radio" aria-checked="true" data-mode="ai">AI model</button>
+            <button type="button" role="radio" aria-checked="false" data-mode="rules">Old rules</button>
+          </div>
+        </div>
+        <div class="field">
+          <span id="lbl-thr">Start a fall check when the AI is at least</span>
+          <div class="range-row"><input type="range" id="ai-threshold" min="0.3" max="0.95" step="0.05" aria-labelledby="lbl-thr"><output id="ai-thr-out">60%</output></div>
+          <small>Lower catches more falls but gives more false alarms. It must stay this sure for about a second, and the usual "did they get up?" check still runs before anyone is alerted.</small>
+        </div>
+      </section>
+
+      <section class="ai-models">
+        <header class="sec-head"><div><h3>Trained models</h3><p id="ai-test-note">Scores on the test people.</p></div></header>
+        <div class="model-cards" id="model-cards"></div>
+      </section>
+
+      <section class="ai-results">
+        <header class="sec-head"><div><h3>How they compare</h3><p>Same training data, same test people, for all three.</p></div></header>
+        <div class="seg" role="tablist" id="ai-img-tabs"></div>
+        <figure class="ai-figure"><img id="ai-img" alt="" loading="lazy"><figcaption id="ai-img-cap"></figcaption></figure>
+      </section>
+
+      <section class="ai-perclass">
+        <header class="sec-head"><div><h3>Per activity</h3><p id="ai-pc-note">For the active model.</p></div></header>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Activity</th><th class="num">Caught (recall)</th><th class="num">Right when it says so (precision)</th><th class="num">F1</th><th class="num">Test windows</th></tr></thead><tbody id="ai-pc-body"></tbody></table></div>
+      </section>
+    </section>
+
+    <!-- ===================================================== PEOPLE (admin) -->
+    <section class="view" id="view-people" aria-label="People" hidden>
+      <header class="view-head">
+        <div><h2>People</h2><p>Who can sign in, and what each of them can see and do.</p></div>
+        <button class="btn btn-primary" id="add-person" type="button"><svg><use href="#i-users"/></svg>Add person</button>
+      </header>
+      <div class="people-layout">
+        <div class="people-main">
+          <div class="role-key">
+            <div><b>Admin</b><span>Accounts, settings, recording training data. Can do everything.</span></div>
+            <div><b>Caregiver</b><span>Live view, responds to alerts, goes on duty, writes check-ins.</span></div>
+            <div><b>Family</b><span>How they're doing, the care log, incident history. Alerted when no one responds in time.</span></div>
+          </div>
+          <ul class="people-list" id="people-list"></ul>
+        </div>
+        <aside class="person-panel" id="person-panel" hidden aria-labelledby="pp-title">
+          <form id="person-form" novalidate>
+            <header class="pp-head"><h3 id="pp-title">Add person</h3><button type="button" class="icon-btn" id="pp-close" aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
+            <label class="field"><span>Name</span><input name="name" maxlength="40" autocomplete="off" required><small class="err" data-err="name"></small></label>
+            <label class="field" id="pp-username"><span>Username</span><input name="username" maxlength="24" autocapitalize="none" spellcheck="false" autocomplete="off" required><small>What they type to sign in. Can't be changed later.</small><small class="err" data-err="username"></small></label>
+            <div class="field"><span id="lbl-role">Role</span>
+              <div class="choice" role="radiogroup" aria-labelledby="lbl-role">
+                <label><input type="radio" name="role" value="caregiver" checked><span><b>Caregiver</b>Live view, alerts, check-ins.</span></label>
+                <label><input type="radio" name="role" value="family"><span><b>Family member</b>How they're doing, care log, escalated alerts.</span></label>
+                <label><input type="radio" name="role" value="admin"><span><b>Admin</b>Everything, including accounts.</span></label>
+              </div>
+              <small class="err" data-err="role"></small>
+            </div>
+            <label class="field"><span id="pp-rel-label">Relationship <em>optional</em></span><input name="relationship" maxlength="30" autocomplete="off" placeholder="e.g. Nurse, Daughter, Son"></label>
+            <label class="field"><span>Phone <em>optional</em></span><input name="phone" maxlength="24" inputmode="tel" autocomplete="off" placeholder="e.g. 012-345 6789"><small>Shown to the family and on the alert screen, so people know who to call.</small><small class="err" data-err="phone"></small></label>
+            <label class="switch" id="pp-active"><input type="checkbox" name="active" role="switch" checked><span class="switch-ui" aria-hidden="true"></span><span><b>Can sign in</b><small>Turn off to block the account straight away. Nothing is deleted.</small></span></label>
+            <small class="err" data-err="active"></small>
+            <div class="temp-pw" id="pp-temp" hidden></div>
+            <div class="pp-actions">
+              <button class="btn btn-primary" type="submit" id="pp-save">Add person</button>
+              <button class="btn btn-quiet" type="button" id="pp-reset" hidden><svg><use href="#i-key"/></svg>Reset password</button>
+            </div>
+          </form>
+        </aside>
+      </div>
+      <section class="audit">
+        <header class="sec-head"><div><h3>Activity log</h3><p>Sign-ins, responses to alerts and changes, newest first.</p></div></header>
+        <div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody id="audit-body"></tbody></table></div>
+      </section>
     </section>
 
     <!-- ===================================================== SETTINGS -->
     <section class="view" id="view-settings" aria-label="Settings" hidden>
       <header class="view-head"><div><h2>Settings</h2><p>Changes save automatically and apply straight away.</p></div><span class="save-state" id="save-state" role="status" aria-live="polite"></span></header>
       <form class="settings" id="settings-form" novalidate>
-        <fieldset>
+        <fieldset data-roles="admin">
           <legend>Who and where</legend>
           <label class="field"><span>Room name</span><input name="room_name" maxlength="40" required autocomplete="off"><small class="err" data-err="room_name"></small></label>
           <label class="field"><span>Name of the person being monitored <em>optional</em></span><input name="person_name" maxlength="40" autocomplete="off" placeholder="e.g. Grandma"><small>Used in messages such as “Grandma is resting”.</small></label>
         </fieldset>
-        <fieldset>
+        <fieldset data-roles="admin caregiver">
           <legend>Fall alerts</legend>
           <div class="field">
             <span id="lbl-verify">Wait before alerting</span>
@@ -327,16 +594,44 @@
             </div>
           </div>
         </fieldset>
+        <fieldset data-roles="admin">
+          <legend>Who gets alerted</legend>
+          <ol class="chain" aria-label="Who is alerted after a fall">
+            <li><b>Fall confirmed</b><span>No movement after the wait</span></li>
+            <li><b>Caregivers on duty</b><span>Alerted straight away</span></li>
+            <li><b>Family</b><span id="chain-family">If no one responds in 2 min</span></li>
+          </ol>
+          <div class="field">
+            <span id="lbl-esc">Alert the family if no one responds within</span>
+            <div class="range-row"><input type="range" name="escalate_after_sec" min="30" max="600" step="30" aria-labelledby="lbl-esc"><output id="esc-out">2 min</output></div>
+            <small class="err" data-err="escalate_after_sec"></small>
+          </div>
+          <label class="switch"><input type="checkbox" name="escalate_if_no_duty" role="switch"><span class="switch-ui" aria-hidden="true"></span><span><b>Alert the family straight away when no caregiver is on duty</b><small>Recommended. Otherwise a fall at night could wait for nobody.</small></span></label>
+        </fieldset>
         <fieldset>
           <legend>Sound and notifications</legend>
-          <label class="switch"><input type="checkbox" name="sound" role="switch"><span class="switch-ui" aria-hidden="true"></span><span><b>Play a sound when a fall is confirmed</b><small>Repeats until someone responds.</small></span></label>
+          <label class="switch" data-roles="admin caregiver"><input type="checkbox" name="sound" role="switch"><span class="switch-ui" aria-hidden="true"></span><span><b>Play a sound when a fall is confirmed</b><small>Repeats until someone responds.</small></span></label>
           <div class="btn-row"><button type="button" class="btn btn-quiet" id="test-sound">Play test sound</button><button type="button" class="btn btn-quiet" id="notify-btn">Allow desktop notifications</button></div>
           <small class="note" id="notify-state"></small>
         </fieldset>
-        <fieldset>
+        <fieldset data-roles="admin caregiver">
           <legend>Try it</legend>
           <p class="field-help">Runs the full alert, from possible fall to confirmed, without anyone falling. Test alerts are logged separately and never counted as falls.</p>
           <button type="button" class="btn btn-quiet" id="test-alert">Send test alert</button>
+        </fieldset>
+      </form>
+      <form class="settings account" id="account-form" novalidate>
+        <fieldset>
+          <legend>Your details</legend>
+          <label class="field"><span>Name</span><input name="name" maxlength="40" autocomplete="name" required><small class="err" data-err="name"></small></label>
+          <label class="field"><span>Phone <em>optional</em></span><input name="phone" maxlength="24" inputmode="tel" autocomplete="tel"><small id="phone-help">Shown to the care team and family, so they know how to reach you.</small><small class="err" data-err="phone"></small></label>
+          <div class="btn-row"><button class="btn btn-quiet" type="submit" id="details-save">Save details</button></div>
+        </fieldset>
+        <fieldset>
+          <legend>Password</legend>
+          <label class="field"><span>Current password</span><input name="current" type="password" autocomplete="current-password"><small class="err" data-err="current"></small></label>
+          <label class="field"><span>New password</span><input name="new" type="password" autocomplete="new-password"><small>At least 8 characters, with letters and numbers or symbols. Other devices are signed out.</small><small class="err" data-err="new"></small></label>
+          <div class="btn-row"><button class="btn btn-quiet" type="button" id="pw-save">Change password</button><button class="btn btn-quiet" type="button" id="signout-2"><svg><use href="#i-logout"/></svg>Sign out</button></div>
         </fieldset>
       </form>
     </section>
@@ -348,9 +643,10 @@
   <div class="takeover-inner" role="alertdialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-detail">
     <div class="takeover-text">
       <p class="takeover-kicker"><svg><use href="#i-alert"/></svg><span id="sheet-kicker">Living Room</span></p>
-      <h2 id="sheet-title">Fall detected</h2>
+      <h2 class="fit" id="sheet-title">Fall detected</h2>
       <p id="sheet-detail">–</p>
       <div class="takeover-timer"><b id="sheet-timer">0:00</b><span>since the alert</span></div>
+      <ul class="sheet-contacts" id="sheet-contacts" hidden></ul>
       <div class="takeover-actions">
         <button class="btn btn-white" id="sheet-ack">I'm on it</button>
         <button class="btn btn-outline-white" id="sheet-cancel">It was a false alarm</button>
@@ -368,14 +664,17 @@
 <nav class="tabbar" aria-label="Main (mobile)">
   <a href="#/monitor" data-nav="monitor"><svg><use href="#i-monitor"/></svg>Home</a>
   <a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg>Events</a>
-  <a href="#/record" data-nav="record"><svg><use href="#i-record"/></svg>Record</a>
-  <a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg>Devices</a>
+  <a href="#/care" data-nav="care"><svg><use href="#i-notebook"/></svg>Care</a>
+  <a href="#/record" data-nav="record" data-roles="admin"><svg><use href="#i-record"/></svg>Record</a>
+  <a href="#/devices" data-nav="devices" data-roles="caregiver"><svg><use href="#i-devices"/></svg>Devices</a>
+  <a href="#/people" data-nav="people" data-roles="admin"><svg><use href="#i-users"/></svg>People</a>
   <a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg>Settings</a>
 </nav>
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}"></script>
-<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>window.ME = {{ me|tojson }};</script>
+<script src="{{ asset('vendor/socket.io.min.js') }}"></script>
+<script src="{{ asset('app.js') }}"></script>
 </body>
 </html>

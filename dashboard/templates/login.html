@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if setup %}Set up{% elif change %}New password{% else %}Sign in{% endif %} · FallGuard</title>
+<script>
+  try { const t = localStorage.getItem("fg-theme") || "auto";
+        const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light"; } catch (e) {}
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101316'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFB98F'/%3E%3C/svg%3E">
+<link rel="preload" href="{{ url_for('static', filename='fonts/mona-sans-latin-wdth-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+</head>
+<body class="gate" data-mode="{% if setup %}setup{% elif change %}change{% else %}login{% endif %}">
+
+<main class="gate-shell">
+  <section class="gate-art" aria-hidden="true">
+    <canvas id="gate-heat" width="32" height="24"></canvas>
+    <div class="gate-art-text">
+      <svg class="mark" viewBox="0 0 24 24">
+        <circle cx="5" cy="5" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="19" cy="5" r="1.4"/>
+        <circle cx="5" cy="12" r="1.4"/><circle class="mark-core" cx="12" cy="12" r="3.6"/><circle cx="19" cy="12" r="1.4"/>
+        <circle cx="5" cy="19" r="1.4"/><circle cx="12" cy="19" r="1.4"/><circle cx="19" cy="19" r="1.4"/>
+      </svg>
+      <p class="gate-name">FallGuard</p>
+      <p class="gate-line">Watches for falls using heat and movement. No camera pictures are taken or stored.</p>
+    </div>
+  </section>
+
+  <section class="gate-panel">
+    {% if setup %}
+    <form class="gate-form" id="setup-form" novalidate>
+      <p class="gate-kicker">First time here</p>
+      <h1>Create the admin account</h1>
+      <p class="gate-help">You'll use this account to set the system up and add caregivers and family members.</p>
+      <label class="field"><span>Your name</span><input name="name" autocomplete="name" maxlength="40" required><small class="err" data-err="name"></small></label>
+      <label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required><small class="err" data-err="username"></small></label>
+      <label class="field"><span>Password</span>
+        <span class="pw"><input name="password" type="password" autocomplete="new-password" required><button type="button" class="pw-show" aria-label="Show password">Show</button></span>
+        <small>At least 8 characters, with letters and numbers or symbols.</small><small class="err" data-err="password"></small></label>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">Create account</button>
+    </form>
+    {% elif change %}
+    <form class="gate-form" id="change-form" novalidate>
+      <p class="gate-kicker">Hi {{ me.name }}</p>
+      <h1>Choose your own password</h1>
+      <p class="gate-help">You signed in with a temporary password. Pick one only you know before you continue.</p>
+      <label class="field"><span>New password</span>
+        <span class="pw"><input name="new" type="password" autocomplete="new-password" required autofocus><button type="button" class="pw-show" aria-label="Show password">Show</button></span>
+        <small>At least 8 characters, with letters and numbers or symbols.</small><small class="err" data-err="new"></small></label>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">Save and continue</button>
+      <button class="btn btn-quiet btn-block" type="button" id="signout">Sign out</button>
+    </form>
+    {% else %}
+    <form class="gate-form" id="login-form" novalidate>
+      <p class="gate-kicker">Welcome back</p>
+      <h1>Sign in</h1>
+      <label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+      <label class="field"><span>Password</span>
+        <span class="pw"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="pw-show" aria-label="Show password">Show</button></span></label>
+      <label class="check"><input type="checkbox" name="remember" checked><span>Keep me signed in on this device</span></label>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">Sign in</button>
+      <p class="gate-foot">Forgot your password? Ask the person who manages FallGuard to reset it.</p>
+    </form>
+    {% endif %}
+  </section>
+</main>
+
+<script>
+"use strict";
+const form = document.querySelector(".gate-form");
+const errBox = document.getElementById("form-error");
+async function send(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "kinemera" }, body: JSON.stringify(body) });
+  return { ok: r.ok, data: await r.json().catch(() => ({})) };
+}
+function showErrors(data) {
+  form.querySelectorAll("[data-err]").forEach((e) => (e.textContent = ""));
+  errBox.textContent = data.error || "";
+  for (const [k, msg] of Object.entries(data.errors || {})) {
+    const el = form.querySelector(`[data-err="${k}"]`);
+    if (el) el.textContent = msg; else errBox.textContent = msg;
+  }
+  const bad = form.querySelector("[data-err]:not(:empty)");
+  if (bad) bad.closest(".field").querySelector("input").focus();
+}
+form.querySelectorAll(".pw-show").forEach((b) => b.addEventListener("click", () => {
+  const i = b.previousElementSibling, show = i.type === "password";
+  i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show";
+  b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+}));
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = form.querySelector("[type=submit]"), label = btn.textContent;
+  const f = Object.fromEntries(new FormData(form));
+  btn.disabled = true; btn.textContent = "One moment…"; errBox.textContent = "";
+  let res;
+  try {
+    if (form.id === "login-form") res = await send("/api/login", { ...f, remember: !!f.remember });
+    if (form.id === "setup-form") res = await send("/api/setup", f);
+    if (form.id === "change-form") res = await send("/api/me/password", { new: f.new });
+  } catch (err) { res = { ok: false, data: { error: "Can't reach the dashboard. Is it still running?" } }; }
+  btn.disabled = false; btn.textContent = label;
+  if (!res.ok) { showErrors(res.data); form.classList.remove("shake"); void form.offsetWidth; form.classList.add("shake"); return; }
+  location.href = res.data.must_change ? "/login" : "/";
+});
+document.getElementById("signout")?.addEventListener("click", async () => { await send("/api/logout", {}); location.href = "/login"; });
+
+// the left panel: a slow, made-up heat scene in the same colours as the live view (not real data)
+(function heat() {
+  const cv = document.getElementById("gate-heat"), ctx = cv.getContext("2d"), img = ctx.createImageData(32, 24);
+  const stops = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
+  const col = (v) => { v = Math.max(0, Math.min(.999, v)) * 7; const i = v | 0, f = v - i, a = stops[i], b = stops[i + 1]; return a.map((x, k) => x + (b[k] - x) * f); };
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function draw(t) {
+    const s = t / 1000, px = 14 + Math.sin(s * .23) * 7, py = 12 + Math.sin(s * .17) * 1.2;
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 32; x++) {
+      let v = .1 + .03 * Math.sin(x * .5 + s * .3) * Math.cos(y * .4 - s * .2);
+      const dx = (x - px) / 2.4, dyB = (y - py - 2) / 5.2, dyH = (y - py + 5.2) / 1.7, dxH = (x - px) / 1.7;
+      v += .78 * Math.exp(-(dx * dx + dyB * dyB)) + .92 * Math.exp(-(dxH * dxH + dyH * dyH));
+      v += .32 * Math.exp(-(((x - 27) / 2) ** 2 + ((y - 18) / 1.4) ** 2));          // a warm mug on the table
+      const c = col(v), i = (y * 32 + x) * 4;
+      img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    if (!still) requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# keeps sign-in secrets and account data off GitHub
+data/secret_key
+data/events.db
+data/dashboard.log*
+__pycache__/

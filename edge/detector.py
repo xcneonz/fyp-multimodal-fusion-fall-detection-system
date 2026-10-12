@@ -2,6 +2,8 @@
 Rule-based fall detector used until the CNN+LSTM model is trained.
 
     idle --impact--> verifying --(time up)--> confirmed --(acknowledge)--> idle
+                                                  |  no response in time, or no caregiver on duty:
+                                                  +--> escalated (family alerted too, still "confirmed")
                          |                        +--(false alarm)--> idle
                          |--(person moving, not lying)--> recovered -> idle
                          +--(caregiver cancels)--> cancelled -> idle
@@ -46,6 +48,14 @@ class Detector:
         self.lying_armed = True       # re-arms once the person is no longer lying
         self.last_upright_t = None
         self.paused = False           # True while recording training data
+        self.on_start = None          # called with (event_id, start time) when a check begins
+        self.on_escalate = None       # called with (event_id, reason) when the family is brought in
+        self.responders = lambda: 1   # how many caregivers are on duty (set by the dashboard)
+        # When the trained model is running, it decides when a fall check starts and the
+        # hand-written triggers below are switched off (they're the fallback with no model).
+        self.rules_enabled = True
+        self.model_fall = lambda: None    # the model's latest fall probability, or None
+        self.model_threshold = lambda: 0.6
         self.minute = None
         self.minute_sum = 0.0
         self.minute_n = 0
@@ -72,7 +82,7 @@ class Detector:
 
             enough_history = len(self.mag) > 50
             threshold = IMPACT_THRESHOLDS.get(self.get_settings()["sensitivity"], 12.0)
-            if self.state == "idle" and not self.paused and enough_history and dyn.max() > threshold:
+            if self.rules_enabled and self.state == "idle" and not self.paused and enough_history and dyn.max() > threshold:
                 self._start(float(dyn.max()), "impact rule")
             return dyn
 
@@ -85,7 +95,7 @@ class Detector:
                 if self.lying_since is None:
                     self.lying_since = now
                     quick_drop = self.last_upright_t is not None and now - self.last_upright_t < DROP_SEC
-                    if quick_drop and self.state == "idle" and not self.paused:
+                    if quick_drop and self.rules_enabled and self.state == "idle" and not self.paused:
                         self.lying_armed = False      # this lying spell is already being handled
                         self._start(None, "posture drop")
             elif posture != "none":           # a dropped frame shouldn't reset the timer
@@ -136,16 +146,42 @@ class Detector:
         self.after_fall = None
         self.is_test = False
         self.trigger = None
+        self.escalated_at = None
+        self.escalate_reason = None
+        self.confidence = None
 
-    def _start(self, peak, detector):
+    def evidence(self, seconds=3.0):
+        """What the sensors themselves say, independent of the model: did the phone feel a real jolt
+        in the last few seconds, and is the thermal view showing someone low or on the floor?"""
+        with self.lock:
+            threshold = IMPACT_THRESHOLDS.get(self.get_settings()["sensitivity"], 12.0)
+            t_end = self.dyn[-1][0] if self.dyn else None
+            peak = max((d for t, d in self.dyn if t_end is not None and t >= t_end - seconds), default=0.0)
+            jolt = self.imu_fresh() and peak >= threshold * 0.5
+            low = self.posture in ("low", "lying")
+            return {"jolt": bool(jolt), "low": low, "peak": round(float(peak), 1), "posture": self.posture,
+                    "imu": self.imu_fresh()}
+
+    def start_from_model(self, confidence):
+        """The model is confident this is a fall: start the same check the rules would."""
+        with self.lock:
+            if self.state == "idle" and not self.paused:
+                self._start(None, "AI model", confidence)
+                return True
+        return False
+
+    def _start(self, peak, detector, confidence=None):
         s = self.get_settings()
         self.state = "verifying"
         self.started = time.time()
         self.peak = peak
         self.is_test = detector == "test"
         self.trigger = detector
+        self.confidence = confidence
         self.window = int(s["verification_sec"])
-        self.event_id = db.log_event(s["room_name"], peak, detector)
+        self.event_id = db.log_event(s["room_name"], peak, detector, confidence)
+        if self.on_start:
+            self.on_start(self.event_id, self.started)
 
     def simulate(self):
         with self.lock:
@@ -157,7 +193,7 @@ class Detector:
 
     def tick(self):
         with self.lock:
-            if (self.state == "idle" and not self.paused and self.lying_armed and self._lying_for() >= LYING_ALERT_SEC
+            if (self.rules_enabled and self.state == "idle" and not self.paused and self.lying_armed and self._lying_for() >= LYING_ALERT_SEC
                     and self.activity() != "moving"):
                 self.lying_armed = False
                 self._start(None, "lying rule")
@@ -166,6 +202,9 @@ class Detector:
                 return
             moving = self.imu_fresh() and self._recent_std(4.0) > STILLNESS_STD
             lying = self.posture == "lying"
+            mf = self.model_fall()
+            if mf is not None:                     # the model sees more than posture alone
+                lying = mf >= self.model_threshold() * 0.8
             if self.is_test:
                 after = "Not moving (test)"
             elif not self.imu_fresh():
@@ -179,23 +218,45 @@ class Detector:
             if self.is_test or not moving or lying:
                 self.state, self.confirmed_at, self.after_fall = "confirmed", time.time(), after
                 db.update_event(self.event_id, db.CONFIRMED, after, self.posture)
+                if self.get_settings().get("escalate_if_no_duty", True) and not self.responders():
+                    self._escalate("No caregiver was on duty")
             else:
                 db.update_event(self.event_id, db.RECOVERED, after, self.posture)
                 self._reset()
 
-    def cancel(self):
-        """Caregiver says false alarm (while verifying, or after confirmation)."""
+    def _escalate(self, reason):
+        self.escalated_at, self.escalate_reason = time.time(), reason
+        db.mark_escalated(self.event_id, reason)
+        if self.on_escalate:
+            self.on_escalate(self.event_id, reason)
+
+    def check_escalation(self):
+        """Bring the family in when nobody has responded in time. Called once a second."""
+        with self.lock:
+            if self.state != "confirmed" or self.escalated_at:
+                return
+            wait = int(self.get_settings().get("escalate_after_sec", 120))
+            if time.time() - self.confirmed_at >= wait:
+                self._escalate(f"No response in {wait // 60} min" if wait % 60 == 0 else f"No response in {wait} s")
+
+    def cancel(self, by=None):
+        """Caregiver says false alarm (while verifying, or after confirmation). Returns the event id."""
         with self.lock:
             if self.state in ("verifying", "confirmed"):
+                event_id = self.event_id
                 db.update_event(self.event_id, db.CANCELLED, self.after_fall or "Cancelled during the check",
-                                self.posture)
+                                self.posture, responder=by)
                 self._reset()
+                return event_id
 
-    def acknowledge(self):
+    def acknowledge(self, by=None):
+        """Someone is going to help. Returns the event id."""
         with self.lock:
             if self.state == "confirmed":
-                db.update_event(self.event_id, db.ACKNOWLEDGED)
+                event_id = self.event_id
+                db.update_event(self.event_id, db.ACKNOWLEDGED, responder=by)
                 self._reset()
+                return event_id
 
     def snapshot(self):
         with self.lock:
@@ -203,7 +264,7 @@ class Detector:
             d = {"state": self.state, "is_test": self.is_test, "peak": self.peak,
                  "started": self.started, "after_fall": self.after_fall,
                  "activity": self.activity(), "posture": self.posture,
-                 "last_moved": self.last_moved_t, "trigger": self.trigger,
+                 "last_moved": self.last_moved_t, "trigger": self.trigger, "confidence": self.confidence,
                  "lying_for": self._lying_for() if self.lying_armed else 0.0,
                  "lying_limit": LYING_ALERT_SEC}
             if self.state == "verifying":
@@ -212,4 +273,11 @@ class Detector:
                 d["moving_now"] = self._recent_std(2.0) > MOVING_STD
             if self.state == "confirmed":
                 d["confirmed_for"] = now - self.confirmed_at
+                d["event_id"] = self.event_id
+                d["escalated"] = self.escalated_at is not None
+                d["escalate_reason"] = self.escalate_reason
+                d["escalated_for"] = now - self.escalated_at if self.escalated_at else None
+                wait = int(self.get_settings().get("escalate_after_sec", 120))
+                d["escalate_in"] = None if self.escalated_at else max(0.0, wait - (now - self.confirmed_at))
+                d["escalate_after"] = wait
             return d

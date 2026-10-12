@@ -43,8 +43,13 @@ IMU_STREAMS = {
 ACTIVITY_LABELS = [
     "fall_forward", "fall_backward", "fall_side", "fall_slow_collapse",
     "sit_quickly", "bend_pick_up", "kneel", "lie_down_deliberate", "walking",
+    # harder everyday movements the model must NOT alert on (also in the synthetic dataset)
+    "running", "stumble_recover", "jump", "sit_on_floor",
+    # standing still: the seconds before/after an action, so the model learns what "nothing happening" looks like
+    "standing",
 ]
 NUM_CLASSES = len(ACTIVITY_LABELS)
+EXTERNAL_DIR = ROOT / "data" / "external"     # converted datasets from elsewhere (preprocessing/import_external.py)
 
 # trials to aim for per activity on the dashboard's Record page
 RECORD_TARGET = 15
@@ -55,7 +60,9 @@ WINDOW_STRIDE = 4          # 50% overlap
 IMU_SAMPLES_PER_WINDOW = 100
 
 # ---- live dashboard -------------------------------------------------------
-DASHBOARD_HOST = "127.0.0.1"   # local only, nothing leaves this laptop
+# "127.0.0.1" = only this laptop can open the dashboard.
+# Set DASHBOARD_HOST=0.0.0.0 to let phones on the same Wi-Fi sign in (family, caregivers).
+DASHBOARD_HOST = _env("DASHBOARD_HOST", "127.0.0.1")
 DASHBOARD_PORT = 5000
 
 # defaults for the dashboard's Settings page (first run only)

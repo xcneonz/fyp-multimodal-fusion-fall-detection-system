@@ -7,9 +7,12 @@ project never knows which one it is talking to:
 
     SyntheticThermal : fake warm blob, no hardware
     WebcamThermal    : webcam -> body mask -> simulated 32x24 heat map
-    MLX90640Thermal  : the real sensor via the MCP2221A USB-I2C adapter
+    PicoThermal      : the real MLX90640 through a Raspberry Pi Pico over USB
+                       (firmware in firmware/pico_mlx90640/)
+    MLX90640Thermal  : the real sensor via the MCP2221A USB-I2C adapter (slower, kept as a fallback)
 
-Pick one with THERMAL_SOURCE in config.py.
+Switch between them on the dashboard's Devices page (admin). THERMAL_SOURCE in config.py
+is only the starting choice on the very first run.
 
 Privacy: WebcamThermal keeps each webcam image only long enough to find the
 body, then throws it away. Only the 32x24 temperature grid leaves this file,
@@ -23,6 +26,9 @@ from pathlib import Path
 import numpy as np
 
 from config import THERMAL_ROWS, THERMAL_COLS, THERMAL_HZ, THERMAL_SOURCE, WEBCAM_INDEX
+
+PICO_PORT = os.environ.get("PICO_PORT", "")              # e.g. COM5; empty = find it automatically
+PICO_FLIP = os.environ.get("PICO_FLIP", "")              # "h", "v" or "hv" if the picture is mirrored
 
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "selfie_segmentation.tflite"
 
@@ -220,14 +226,113 @@ class WebcamThermal:
             d["note"] = self.mode_note
         return d
 
-    def __del__(self):
+    def close(self):
         try:
-            self.cap.release()
+            self.cap.release()           # frees the webcam for other apps straight away
         except Exception:
             pass
 
+    def __del__(self):
+        self.close()
 
-# ---------------------------------------------------------------- real sensor
+
+# ---------------------------------------------------------------- real sensor through the Pico
+RPI_USB_VENDOR = 0x2E8A                  # Raspberry Pi (Pico, Pico W, Pico 2)
+
+
+def find_pico_port():
+    """The Pico's USB serial port (COM5 on Windows, /dev/ttyACM0 on Linux), or None."""
+    from serial.tools import list_ports
+    ports = list(list_ports.comports())
+    for p in ports:
+        if p.vid == RPI_USB_VENDOR:
+            return p.device
+    for p in ports:
+        text = f"{p.description} {p.manufacturer or ''}".lower()
+        if "pico" in text or "rp2040" in text or "rp2350" in text:
+            return p.device
+    return None
+
+
+class PicoThermal:
+    """Reads frames the Pico firmware prints over USB serial, one line per frame:
+        T,<pico millis>,<768 temperatures row by row>
+    Lines starting with # are status messages from the Pico ("# READY", "# ERROR ...")."""
+
+    def __init__(self, port=None):
+        try:
+            import serial
+        except ImportError:
+            raise RuntimeError("pyserial isn't installed. Run: pip install pyserial")
+        self.port = port or PICO_PORT or find_pico_port()
+        if not self.port:
+            raise RuntimeError("Thermal camera not found. Plug the Pico into the laptop with a USB data "
+                               "cable. If it's plugged in, flash the firmware (see firmware/README.md).")
+        try:
+            self.ser = serial.Serial(self.port, 115200, timeout=1.0)
+        except Exception as e:
+            raise RuntimeError(f"Couldn't open the thermal camera on {self.port}. Close any other program "
+                               f"using it (Arduino Serial Monitor, Thonny), then try again. ({e})")
+        self.status = "Waiting for the first frame"
+        self.frames = 0
+        self.bad_lines = 0
+
+    def read(self):
+        deadline = time.time() + 1.5
+        while time.time() < deadline:
+            try:
+                raw = self.ser.readline()
+            except Exception as e:                # unplugged mid-stream
+                self.status = f"Lost the connection ({type(e).__name__})"
+                return None, None
+            line = raw.decode("ascii", "ignore").strip()
+            if not line:
+                continue
+            if line.startswith("#"):
+                self.status = line.lstrip("# ").strip()
+                continue
+            if not line.startswith("T,"):
+                continue
+            parts = line.split(",")
+            if len(parts) != 2 + THERMAL_ROWS * THERMAL_COLS:
+                self.bad_lines += 1               # a line cut short, skip it
+                continue
+            try:
+                frame = np.asarray(parts[2:], dtype=np.float32).reshape(THERMAL_ROWS, THERMAL_COLS)
+            except ValueError:
+                self.bad_lines += 1
+                continue
+            if not np.isfinite(frame).all() or frame.min() < -40 or frame.max() > 300:
+                self.bad_lines += 1
+                continue
+            if "h" in PICO_FLIP:
+                frame = frame[:, ::-1]
+            if "v" in PICO_FLIP:
+                frame = frame[::-1, :]
+            self.frames += 1
+            self.status = "Streaming"
+            return time.time(), np.ascontiguousarray(frame)
+        return None, None
+
+    def info(self):
+        return {"source": "mlx90640", "label": "MLX90640 thermal camera", "simulated": False,
+                "mode": "32x24 thermopile array via Raspberry Pi Pico", "port": self.port,
+                "status": self.status, "bad_lines": self.bad_lines}
+
+    def recalibrate(self):
+        pass
+
+    def close(self):
+        try:
+            self.ser.close()
+        except Exception:
+            pass
+
+    def __del__(self):
+        self.close()
+
+
+# ---------------------------------------------------------------- real sensor, MCP2221A adapter
 class MLX90640Thermal:
     def __init__(self):
         os.environ.setdefault("BLINKA_MCP2221", "1")   # route Blinka through the MCP2221A
@@ -250,19 +355,31 @@ class MLX90640Thermal:
 
     def info(self):
         return {"source": "mlx90640", "label": "MLX90640 thermal camera", "simulated": False,
-                "mode": "32x24 thermopile array"}
+                "mode": "32x24 thermopile array via MCP2221A"}
 
     def recalibrate(self):
         pass
 
 
-SOURCES = {"synthetic": SyntheticThermal, "webcam": WebcamThermal, "mlx90640": MLX90640Thermal}
+# "mlx90640" is the real camera through the Pico. Recordings from it are tagged "mlx90640",
+# which is what preprocessing/build_dataset.py treats as real (not simulated) data.
+SOURCES = {"synthetic": SyntheticThermal, "webcam": WebcamThermal, "mlx90640": PicoThermal,
+           "mlx90640_mcp2221": MLX90640Thermal}
+CHOICES = {"webcam": "Webcam (simulated thermal)", "mlx90640": "Thermal camera (MLX90640)",
+           "synthetic": "Test pattern"}
 
 
 def make_thermal(source=THERMAL_SOURCE):
     if source not in SOURCES:
         raise ValueError(f"THERMAL_SOURCE must be one of {list(SOURCES)}, got '{source}'")
     return SOURCES[source]()
+
+
+def close(cam):
+    """Release the device (webcam / serial port) so the next source can open it."""
+    fn = getattr(cam, "close", None)
+    if fn:
+        fn()
 
 
 if __name__ == "__main__":

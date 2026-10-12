@@ -156,3 +156,20 @@ sqlite3.IntegrityError: NOT NULL constraint failed: events.event_type
 2026-10-07 23:26:57,766 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
 2026-10-07 23:28:22,438 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
 2026-10-07 23:28:30,417 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-07 23:47:00,422 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-07 23:47:06,662 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-08 00:41:44,925 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-08 00:41:51,165 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-08 09:13:16,839 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-08 09:13:23,058 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-11 11:42:12,245 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-11 11:42:18,468 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-11 22:51:47,505 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-11 22:51:53,721 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-11 22:52:16,810 INFO thermal source: webcam
+2026-10-12 02:04:52,269 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-12 02:04:58,517 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-12 02:05:21,714 INFO thermal source: webcam
+2026-10-12 02:05:38,013 INFO thermal source: webcam
+2026-10-12 06:10:04,567 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-12 08:18:30,131 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.

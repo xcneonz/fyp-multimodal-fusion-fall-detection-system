@@ -6,6 +6,7 @@ flask-socketio
 simple-websocket
 tensorflow             # model training + runs the webcam body-segmentation model
 scikit-learn
-# only needed once the real thermal camera is connected:
-adafruit-circuitpython-mlx90640
-adafruit-blinka
+pyserial               # reads the thermal camera through the Raspberry Pi Pico
+# only for the older MCP2221A adapter route (not needed with the Pico):
+# adafruit-circuitpython-mlx90640
+# adafruit-blinka

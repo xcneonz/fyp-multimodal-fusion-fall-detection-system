@@ -12,7 +12,17 @@ import sqlite3
 import threading
 import time
 
-from config import DB_PATH, DEFAULT_SETTINGS
+from config import DB_PATH, DEFAULT_SETTINGS as _BASE_SETTINGS, THERMAL_SOURCE
+
+# escalation: who gets told about a confirmed fall, and when (Settings page, admin only)
+DEFAULT_SETTINGS = {
+    **_BASE_SETTINGS,
+    "escalate_after_sec": 120,     # no response from the caregivers this long -> family is alerted too
+    "escalate_if_no_duty": True,   # no caregiver on duty -> family is alerted straight away
+    "thermal_source": THERMAL_SOURCE,   # webcam / mlx90640 / synthetic, switched on the Devices page
+    "detector_mode": "ai",              # "ai" = the trained model starts fall checks, "rules" = the old rules
+    "ai_threshold": 0.6,                # how sure the model must be (fall probability) before a check starts
+}
 
 _lock = threading.Lock()
 
@@ -87,11 +97,16 @@ def log_event(room, peak_accel, detector, confidence=None):
         return cur.lastrowid
 
 
-def update_event(event_id, status, after_fall=None, posture=None):
+def update_event(event_id, status, after_fall=None, posture=None, responder=None):
     with _lock, _conn() as c:
         c.execute("UPDATE events SET status = ?, after_fall = COALESCE(?, after_fall), "
-                  "posture = COALESCE(?, posture), resolved_ts = ? WHERE id = ?",
-                  (status, after_fall, posture, time.time(), event_id))
+                  "posture = COALESCE(?, posture), responder = COALESCE(?, responder), resolved_ts = ? WHERE id = ?",
+                  (status, after_fall, posture, responder, time.time(), event_id))
+
+
+def mark_escalated(event_id, reason):
+    with _lock, _conn() as c:
+        c.execute("UPDATE events SET escalated_ts = ?, escalate_reason = ? WHERE id = ?", (time.time(), reason, event_id))
 
 
 FILTERS = {
@@ -130,13 +145,14 @@ def events_csv():
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["date", "time", "room", "outcome", "after_fall", "posture", "peak_accel_ms2",
-                "response_seconds", "detector"])
+                "response_seconds", "responded_by", "family_alerted", "detector"])
     for r in list_events("all", limit=100000):
         t = time.localtime(r["ts"])
         resp = round(r["resolved_ts"] - r["ts"], 1) if r["resolved_ts"] else ""
         w.writerow([time.strftime("%Y-%m-%d", t), time.strftime("%H:%M:%S", t), r["room"],
                     r["status"], r["after_fall"] or "", r["posture"] or "",
-                    round(r["peak_accel"], 2) if r["peak_accel"] else "", resp, r["detector"]])
+                    round(r["peak_accel"], 2) if r["peak_accel"] else "", resp, r.get("responder") or "",
+                    "yes" if r.get("escalated_ts") else "", r["detector"]])
     return buf.getvalue()
 
 
