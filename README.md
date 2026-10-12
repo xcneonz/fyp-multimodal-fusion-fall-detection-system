@@ -67,18 +67,23 @@ Every possible fall saves `data/clips/event_<id>.npz`: 10 s before it started an
 Saving a clip from the Events page writes a normal trial into `data/raw/`, so real false
 alarms become training data for the model.
 
-## How detection works right now (rule-based, until the model is trained)
-1. **Trigger**: a hard impact on the phone, *or* lying still on the floor for 30 s.
-2. **Verify** for 25 s (configurable): if the person gets up and is not lying, no alert.
+## How detection works
+1. **Trigger**: the trained model is confident it's a fall for about a second **and** the sensors agree
+   (a phone jolt, or the camera sees the person low or on the floor, and not clearly standing).
+   With no trained model, simple rules take over: a hard impact on the phone, a quick drop from upright
+   to lying, or lying still on the floor for 30 s. Posture must hold ~1 s to count, and there's a 15 s
+   pause after each check, so one odd frame can't start alarms.
+2. **Verify** for 25 s (configurable): if the camera sees them back on their feet, or they get up and
+   move, no alert.
 3. **Confirmed**: red alert, repeating sound, desktop notification, until someone responds.
 If the phone goes silent after an impact, the fall is confirmed anyway. Missing
 data never cancels an alert.
 
 ## Project layout
     config.py           all settings in one place
-    capture/            sensors: thermal sources, Phyphox client, trial recorder
+    capture/            sensors: thermal sources, Phyphox client
     preprocessing/      align, window, normalise, split -> data/processed
-    model/              CNN+LSTM fusion model, training, evaluation, TFLite export
+    model/              the three models (models.py), training + comparison (compare.py), first version in legacy/
     edge/               detector, activity tracker, event clips, recorder, thermal posture features, SQLite storage,
                         users.py (accounts, care log, activity log)
     dashboard/          Flask + Socket.IO web dashboard, auth.py (sign-in and role checks)
@@ -123,7 +128,7 @@ Thermal frames have the room temperature subtracted before the model sees them, 
 warm and cold rooms.
 
 ## Recording training data
-See `capture/README.md`. Stop the dashboard first, both use the webcam.
+Use the **Record** page in the dashboard (protocol and safety notes in `capture/README.md`).
 Trials recorded with the webcam are marked simulated and left out of training
 by default (`ALLOW_SIMULATED=1` includes them, for pipeline testing only).
 

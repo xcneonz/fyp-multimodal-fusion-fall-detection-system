@@ -34,8 +34,15 @@ def _largest_blob(mask):
     return best
 
 
+def room_temp(frame):
+    """The room's temperature. Normally the median cell, but when someone stands close and fills
+    most of the view the median IS the body, and they'd vanish. Then the coolest cells are the room."""
+    med, p10 = float(np.median(frame)), float(np.percentile(frame, 10))
+    return p10 + 0.5 if med - p10 > WARM_ABOVE else med
+
+
 def extract(frame):
-    ambient = float(np.median(frame))
+    ambient = room_temp(frame)
     mask = frame > ambient + WARM_ABOVE
     blob = _largest_blob(mask)
     out = {"ambient": round(ambient, 1), "peak": round(float(frame.max()), 1),
@@ -48,9 +55,16 @@ def extract(frame):
     h = int(rs.max() - rs.min() + 1)
     w = int(cs.max() - cs.min() + 1)
     aspect = h / w
-    rows = frame.shape[0]
+    rows, cols = frame.shape
     low_and_flat = aspect < 1.05 and rs.max() >= rows * 0.66 and h < rows * 0.4
-    if aspect >= 1.25:
+    # Too close to the camera, or cut off at the top: the box shape says nothing about posture
+    # (a head and shoulders filling the view looks "wide" = lying). Someone on the floor across
+    # the room never touches the top edge, so call it unclear instead of guessing.
+    cut_off = rs.min() == 0 and h >= rows * 0.5
+    too_close = len(blob) > rows * cols * 0.45 or (cs.min() == 0 and cs.max() == cols - 1)
+    if too_close or (cut_off and aspect < 1.25):
+        posture = "unclear"
+    elif aspect >= 1.25:
         posture = "upright"
     elif aspect <= 0.8 or low_and_flat:
         posture = "lying"

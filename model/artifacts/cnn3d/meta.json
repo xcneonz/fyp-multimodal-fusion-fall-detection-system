@@ -1,0 +1,141 @@
+{
+  "labels": [
+    "fall_forward",
+    "fall_backward",
+    "fall_side",
+    "fall_slow_collapse",
+    "sit_quickly",
+    "bend_pick_up",
+    "kneel",
+    "lie_down_deliberate",
+    "walking",
+    "running",
+    "stumble_recover",
+    "jump",
+    "sit_on_floor",
+    "standing"
+  ],
+  "description": "3D-CNN fusion (spatio-temporal convolution + 1D-CNN on IMU)",
+  "trained_at": 1791746916.4280238,
+  "thermal_background": "per_frame_median",
+  "metrics": {
+    "accuracy": 0.6622708266323577,
+    "macro_f1": 0.6728475749461602,
+    "fall_sensitivity": 0.80065717415115,
+    "fall_specificity": 0.9817850637522769,
+    "fall_precision": 0.9481193255512321,
+    "fall_f1": 0.8681710213776722,
+    "false_alarm_rate": 0.018214936247723135,
+    "tp": 731,
+    "fn": 182,
+    "tn": 2156,
+    "fp": 40,
+    "phone_off_sensitivity": 0.8203723986856517,
+    "phone_off_specificity": 0.8747723132969034,
+    "phone_off_f1": 0.7733608673205988,
+    "train_seconds": 299.1,
+    "epochs": 24,
+    "ms_per_window": 1.85,
+    "size_kb": 796.4,
+    "parameters": 62158
+  },
+  "per_class": {
+    "fall_forward": {
+      "precision": 0.769,
+      "recall": 0.198,
+      "f1": 0.314,
+      "windows": 253
+    },
+    "fall_backward": {
+      "precision": 0.971,
+      "recall": 0.99,
+      "f1": 0.98,
+      "windows": 200
+    },
+    "fall_side": {
+      "precision": 0.788,
+      "recall": 0.707,
+      "f1": 0.745,
+      "windows": 232
+    },
+    "fall_slow_collapse": {
+      "precision": 0.603,
+      "recall": 0.811,
+      "f1": 0.692,
+      "windows": 228
+    },
+    "sit_quickly": {
+      "precision": 0.709,
+      "recall": 0.605,
+      "f1": 0.653,
+      "windows": 238
+    },
+    "bend_pick_up": {
+      "precision": 0.385,
+      "recall": 0.478,
+      "f1": 0.426,
+      "windows": 230
+    },
+    "kneel": {
+      "precision": 0.73,
+      "recall": 0.716,
+      "f1": 0.723,
+      "windows": 268
+    },
+    "lie_down_deliberate": {
+      "precision": 0.633,
+      "recall": 0.77,
+      "f1": 0.695,
+      "windows": 244
+    },
+    "walking": {
+      "precision": 0.386,
+      "recall": 0.827,
+      "f1": 0.527,
+      "windows": 197
+    },
+    "running": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "windows": 0
+    },
+    "stumble_recover": {
+      "precision": 0.941,
+      "recall": 0.762,
+      "f1": 0.842,
+      "windows": 21
+    },
+    "jump": {
+      "precision": 0.587,
+      "recall": 0.925,
+      "f1": 0.718,
+      "windows": 40
+    },
+    "sit_on_floor": {
+      "precision": 0.691,
+      "recall": 0.788,
+      "f1": 0.736,
+      "windows": 241
+    },
+    "standing": {
+      "precision": 0.846,
+      "recall": 0.589,
+      "f1": 0.694,
+      "windows": 717
+    }
+  },
+  "test_is_synthetic": true,
+  "test_people": [
+    "synth_v2:16",
+    "synth_v2:17",
+    "synth_v2:18",
+    "synth_v2:19",
+    "synth_v2:20"
+  ],
+  "trials": {
+    "train": 624,
+    "val": 96,
+    "test": 240
+  }
+}

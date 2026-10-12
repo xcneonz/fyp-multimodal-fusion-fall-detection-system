@@ -1,5 +1,16 @@
 # keeps sign-in secrets and account data off GitHub
 data/secret_key
 data/events.db
+data/*.db
 data/dashboard.log*
 __pycache__/
+
+# datasets and generated data: big, rebuildable, and not all of it is ours to publish
+#   data/external   converted datasets (python -m preprocessing.import_external)
+#   data/processed  training windows (python -m preprocessing.build_dataset)
+#   data/raw        your own recordings: back these up somewhere else, they can't be rebuilt
+#   data/clips      event clips from the dashboard
+data/external/
+data/processed/
+data/raw/
+data/clips/

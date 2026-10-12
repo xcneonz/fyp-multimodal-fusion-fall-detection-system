@@ -1,5 +1,6 @@
 """
-Live activity recognition (rule-based, until the trained model takes over).
+Live activity recognition with simple rules. Used for the day timeline and as the readout
+when no trained model is loaded (the AI model's guess is shown instead when it is).
 
 Combines two views of the same moment:
   thermal  posture (upright / low / lying), and how fast the warm body moves
@@ -7,7 +8,7 @@ Combines two views of the same moment:
   phone    whether the person is moving, and whether the movement has the
            steady 1.5-2.5 Hz rhythm of walking
 
-Output labels match the training classes in config.ACTIVITY_LABELS:
+Output labels (a simpler set than the 14 the model knows):
   standing, walking, sitting, bending, lying, away
 A new label must hold for ~1 s before it is shown, so the readout doesn't flicker.
 """
@@ -17,7 +18,6 @@ from collections import Counter, deque
 
 import numpy as np
 
-LABELS = ["standing", "walking", "sitting", "bending", "lying", "away"]
 WALK_SPEED = 1.3        # thermal cells per second that counts as walking across the room
 HOLD_SEC = 1.0
 
@@ -100,6 +100,8 @@ class ActivityTracker:
             raw = "bending" if (moving or speed > WALK_SPEED) else "sitting"
         elif p == "upright":
             raw = "walking" if (speed > WALK_SPEED or rhythm) else "standing"
+        elif p == "unclear":   # in view but too close / cut off: keep what it was, they're clearly there
+            raw = "walking" if rhythm else (self.label if self.label not in ("away", "lying") else "standing")
         else:   # not in the thermal view
             raw = "walking" if rhythm else "away"
         self.raw.append((now, raw))

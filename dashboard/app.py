@@ -365,7 +365,8 @@ def model_loop():
                 # recently, or the thermal view must show the person low or on the floor.
                 ev = detector.evidence()
                 ai_state["blocked"] = None
-                if ev["jolt"] or ev["low"]:
+                standing = detector.upright_share(1.0) >= 0.9      # the camera clearly sees them on their feet
+                if (ev["jolt"] or ev["low"]) and not standing:
                     if detector.start_from_model(round(max(recent), 3)):
                         ai_state["armed"] = False
                         log.info("AI model started a fall check (fall probability %.2f, jolt %s, posture %s)",

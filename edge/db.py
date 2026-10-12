@@ -60,9 +60,11 @@ def init_db():
         )""")
         c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS activity_state (minute INTEGER PRIMARY KEY, state TEXT NOT NULL)")
-        # databases made by the first dashboard version have older columns
+        # columns added after the first version (older databases get them here):
+        # outcome details, then who responded to each alert and when the family was brought in
         cols = {r[1] for r in c.execute("PRAGMA table_info(events)")}
-        for col, kind in (("after_fall", "TEXT"), ("posture", "TEXT"), ("resolved_ts", "REAL")):
+        for col, kind in (("after_fall", "TEXT"), ("posture", "TEXT"), ("resolved_ts", "REAL"),
+                          ("responder", "TEXT"), ("escalated_ts", "REAL"), ("escalate_reason", "TEXT")):
             if col not in cols:
                 c.execute(f"ALTER TABLE events ADD COLUMN {col} {kind}")
         # an alert still open from last time means monitoring stopped mid-alert;

@@ -80,4 +80,3 @@ STALE_AFTER_SEC = 5     # a sensor silent this long counts as offline
 LYING_ALERT_SEC = 30    # lying still this long (no impact needed) starts the fall check
 
 # keep the old name working for any script that still imports it
-USE_MOCK_THERMAL = THERMAL_SOURCE != "mlx90640"

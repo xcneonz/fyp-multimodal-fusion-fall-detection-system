@@ -7,6 +7,3 @@ simple-websocket
 tensorflow             # model training + runs the webcam body-segmentation model
 scikit-learn
 pyserial               # reads the thermal camera through the Raspberry Pi Pico
-# only for the older MCP2221A adapter route (not needed with the Pico):
-# adafruit-circuitpython-mlx90640
-# adafruit-blinka

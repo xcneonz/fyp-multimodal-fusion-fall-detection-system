@@ -4,8 +4,7 @@ import sys
 import numpy as np
 
 from config import RAW_DIR, PROCESSED_DIR, ACTIVITY_LABELS, EXTERNAL_DIR, WINDOW_FRAMES, WINDOW_STRIDE
-from preprocessing.sync_align import align_trial
-from preprocessing.windowing import make_windows
+from preprocessing.windowing import trial_windows
 from preprocessing.normalize import fit_stats, apply_stats, save_stats
 
 LABEL_TO_IDX = {name: i for i, name in enumerate(ACTIVITY_LABELS)}
@@ -151,8 +150,7 @@ def window_labels(npz, label, n):
 def build_split(trials):
     Xt_all, Xi_all, y_all = [], [], []
     for path, label, npz in trials:
-        thermal, imu_seq = align_trial(npz)
-        Xt, Xi = make_windows(thermal, imu_seq, npz["thermal_ts"])
+        Xt, Xi = trial_windows(npz)
         if len(Xt) == 0:
             print(f"skipping {path}: trial too short for one window")
             continue

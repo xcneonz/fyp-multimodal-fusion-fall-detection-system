@@ -55,7 +55,7 @@ function dayLabel(t) {
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const who = () => (S.settings && S.settings.person_name) || "";
 const use = (id) => `<use href="#${id}"/>`;
-const POSTURE_WORD = { upright: "Upright", low: "Sitting or bending", lying: "Lying down", none: "Not in view" };
+const POSTURE_WORD = { upright: "Upright", low: "Sitting or bending", lying: "Lying down", unclear: "Too close to tell", none: "Not in view" };
 const ACT_WORD = { standing: "Standing", walking: "Walking", sitting: "Sitting", bending: "Bending", lying: "Lying down", away: "Not in view" };
 
 // big headings shrink to fit their box instead of spilling out ("Disconnected" in a narrow panel)

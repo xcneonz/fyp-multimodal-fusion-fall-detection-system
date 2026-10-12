@@ -1,0 +1,4 @@
+model,accuracy,macro_f1,fall_sensitivity,fall_specificity,fall_precision,fall_f1,false_alarm_rate,phone_off_sensitivity,phone_off_specificity,phone_off_f1,ms_per_window,size_kb,parameters,train_seconds,epochs,tp,fn,tn,fp
+random_forest,0.680,0.710,0.905,0.997,0.992,0.946,0.003,0.175,0.957,0.274,11.930,10546.300,380026,4.100,None,826,87,2189,7
+cnn_lstm,0.610,0.624,0.767,0.986,0.958,0.852,0.014,0.912,0.852,0.805,3.000,714.300,53262,742.900,19,700,213,2165,31
+cnn3d,0.662,0.673,0.801,0.982,0.948,0.868,0.018,0.820,0.875,0.773,1.850,796.400,62158,299.100,24,731,182,2156,40

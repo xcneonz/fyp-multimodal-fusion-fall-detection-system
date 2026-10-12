@@ -3,8 +3,7 @@ Records labelled training trials from inside the dashboard, using the sensor
 streams that are already running (so there's no second program fighting over
 the webcam or the phone).
 
-Saves exactly the same .npz format as capture/sync_recorder.py, so
-preprocessing/build_dataset.py reads both:
+Saves one .npz per trial in data/raw/, in the format preprocessing/build_dataset.py reads:
     label, trial, thermal_source, thermal_ts, thermal_data (N,24,32),
     acc_ts, acc_data (M,3), gyr_ts, gyr_data (K,3)
 """

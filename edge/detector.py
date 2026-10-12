@@ -1,5 +1,6 @@
 """
-Rule-based fall detector used until the CNN+LSTM model is trained.
+Fall check state machine. A check is started by the trained model (when one is loaded) or,
+as the fallback with no model, by the hand-written triggers below.
 
     idle --impact--> verifying --(time up)--> confirmed --(acknowledge)--> idle
                                                   |  no response in time, or no caregiver on duty:
@@ -28,8 +29,12 @@ import numpy as np
 
 from config import IMPACT_THRESHOLDS, LYING_ALERT_SEC, STILLNESS_STD, STALE_AFTER_SEC
 
-DROP_SEC = 2.5          # upright -> lying faster than this counts as a possible fall
 from edge import db
+
+DROP_SEC = 3.5          # upright -> lying faster than this counts as a possible fall (after smoothing)
+STABLE_SEC = 1.2        # a posture must hold for most of this long before it counts: one odd frame isn't a fall
+STABLE_SHARE = 0.75
+COOLDOWN_SEC = 15       # after a check ends, the rules wait this long before starting another one
 
 MOVING_STD = 0.35        # m/s^2, above this the person counts as moving
 
@@ -42,8 +47,9 @@ class Detector:
         self.dyn = deque()            # (t, movement) last ~10 s
         self.last_acc_t = None
         self.last_moved_t = None
-        self.posture = "none"
-        self.posture_t = None
+        self.posture = "none"         # smoothed posture (what everything else uses)
+        self.raw_posture = deque()    # (t, posture) straight from each frame, last few seconds
+        self.quiet_until = 0.0
         self.lying_since = None
         self.lying_armed = True       # re-arms once the person is no longer lying
         self.last_upright_t = None
@@ -82,27 +88,48 @@ class Detector:
 
             enough_history = len(self.mag) > 50
             threshold = IMPACT_THRESHOLDS.get(self.get_settings()["sensitivity"], 12.0)
-            if self.rules_enabled and self.state == "idle" and not self.paused and enough_history and dyn.max() > threshold:
+            if (self.rules_enabled and self.state == "idle" and not self.paused and not self.quiet()
+                    and enough_history and dyn.max() > threshold):
                 self._start(float(dyn.max()), "impact rule")
             return dyn
 
-    def set_posture(self, posture):
+    def _stable(self, now, raw):
+        """Majority vote over the last STABLE_SEC: the posture only changes once the new one
+        holds for most of that time. Single-frame flips (arms out, too close) are ignored."""
+        self.raw_posture.append((now, raw))
+        while self.raw_posture and self.raw_posture[0][0] < now - 5:
+            self.raw_posture.popleft()
+        recent = [p for t, p in self.raw_posture if t >= now - STABLE_SEC]
+        if len(recent) < 4:
+            return self.posture
+        top = max(set(recent), key=recent.count)
+        return top if recent.count(top) >= STABLE_SHARE * len(recent) else self.posture
+
+    def upright_share(self, seconds=4.0):
+        now = time.time()
+        recent = [p for t, p in self.raw_posture if t >= now - seconds]
+        return recent.count("upright") / len(recent) if recent else 0.0
+
+    def quiet(self):
+        return time.time() < self.quiet_until
+
+    def set_posture(self, raw):
         with self.lock:
             now = time.time()
+            posture = self._stable(now, raw)
             if posture == "upright":
                 self.last_upright_t = now
             if posture == "lying":
                 if self.lying_since is None:
                     self.lying_since = now
                     quick_drop = self.last_upright_t is not None and now - self.last_upright_t < DROP_SEC
-                    if quick_drop and self.rules_enabled and self.state == "idle" and not self.paused:
+                    if quick_drop and self.rules_enabled and self.state == "idle" and not self.paused and not self.quiet():
                         self.lying_armed = False      # this lying spell is already being handled
                         self._start(None, "posture drop")
             elif posture != "none":           # a dropped frame shouldn't reset the timer
                 self.lying_since = None
                 self.lying_armed = True
             self.posture = posture
-            self.posture_t = now
 
     # ------------------------------------------------------------ helpers
     def _recent_std(self, seconds):
@@ -138,6 +165,8 @@ class Detector:
 
     # ------------------------------------------------------------ state machine
     def _reset(self):
+        if getattr(self, "state", "idle") != "idle":
+            self.quiet_until = time.time() + COOLDOWN_SEC
         self.state = "idle"
         self.event_id = None
         self.started = None
@@ -165,7 +194,7 @@ class Detector:
     def start_from_model(self, confidence):
         """The model is confident this is a fall: start the same check the rules would."""
         with self.lock:
-            if self.state == "idle" and not self.paused:
+            if self.state == "idle" and not self.paused and not self.quiet():
                 self._start(None, "AI model", confidence)
                 return True
         return False
@@ -193,7 +222,8 @@ class Detector:
 
     def tick(self):
         with self.lock:
-            if (self.rules_enabled and self.state == "idle" and not self.paused and self.lying_armed and self._lying_for() >= LYING_ALERT_SEC
+            if (self.rules_enabled and self.state == "idle" and not self.paused and not self.quiet() and self.lying_armed
+                    and self._lying_for() >= LYING_ALERT_SEC
                     and self.activity() != "moving"):
                 self.lying_armed = False
                 self._start(None, "lying rule")
@@ -205,8 +235,14 @@ class Detector:
             mf = self.model_fall()
             if mf is not None:                     # the model sees more than posture alone
                 lying = mf >= self.model_threshold() * 0.8
+            # the camera has seen them standing for most of the last few seconds: they're up.
+            # (before, a still phone or no phone at all confirmed a fall even while standing)
+            on_feet = self.upright_share(4.0) >= 0.6
             if self.is_test:
                 after = "Not moving (test)"
+            elif on_feet:
+                after = "Back on their feet"
+                lying, moving = False, True
             elif not self.imu_fresh():
                 after = "No motion data after the fall"
             elif moving and lying:

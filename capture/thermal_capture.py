@@ -9,7 +9,6 @@ project never knows which one it is talking to:
     WebcamThermal    : webcam -> body mask -> simulated 32x24 heat map
     PicoThermal      : the real MLX90640 through a Raspberry Pi Pico over USB
                        (firmware in firmware/pico_mlx90640/)
-    MLX90640Thermal  : the real sensor via the MCP2221A USB-I2C adapter (slower, kept as a fallback)
 
 Switch between them on the dashboard's Devices page (admin). THERMAL_SOURCE in config.py
 is only the starting choice on the very first run.
@@ -332,39 +331,9 @@ class PicoThermal:
         self.close()
 
 
-# ---------------------------------------------------------------- real sensor, MCP2221A adapter
-class MLX90640Thermal:
-    def __init__(self):
-        os.environ.setdefault("BLINKA_MCP2221", "1")   # route Blinka through the MCP2221A
-        import board
-        import busio
-        import adafruit_mlx90640
-
-        # if you get I2C errors, try 100000 here
-        i2c = busio.I2C(board.SCL, board.SDA, frequency=400000)
-        self.sensor = adafruit_mlx90640.MLX90640(i2c)
-        self.sensor.refresh_rate = adafruit_mlx90640.RefreshRate.REFRESH_8_HZ
-
-    def read(self):
-        frame = np.zeros(THERMAL_ROWS * THERMAL_COLS, dtype=np.float32)
-        try:
-            self.sensor.getFrame(frame)
-        except ValueError:
-            return None, None                 # occasional bad read, skip it
-        return time.time(), frame.reshape(THERMAL_ROWS, THERMAL_COLS)
-
-    def info(self):
-        return {"source": "mlx90640", "label": "MLX90640 thermal camera", "simulated": False,
-                "mode": "32x24 thermopile array via MCP2221A"}
-
-    def recalibrate(self):
-        pass
-
-
 # "mlx90640" is the real camera through the Pico. Recordings from it are tagged "mlx90640",
 # which is what preprocessing/build_dataset.py treats as real (not simulated) data.
-SOURCES = {"synthetic": SyntheticThermal, "webcam": WebcamThermal, "mlx90640": PicoThermal,
-           "mlx90640_mcp2221": MLX90640Thermal}
+SOURCES = {"synthetic": SyntheticThermal, "webcam": WebcamThermal, "mlx90640": PicoThermal}
 CHOICES = {"webcam": "Webcam (simulated thermal)", "mlx90640": "Thermal camera (MLX90640)",
            "synthetic": "Test pattern"}
 
