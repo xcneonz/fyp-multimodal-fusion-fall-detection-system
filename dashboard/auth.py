@@ -1,12 +1,4 @@
-"""
-Sign-in and permissions for the dashboard.
-
-- Sessions are signed cookies (Flask). The key is made once and kept in data/secret_key.
-- Every API route says which roles may use it: @allow("admin", "caregiver") and so on.
-- Every page and API call re-reads the account, so turning an account off takes effect at once.
-- Requests that change something must carry the X-Requested-With header that the dashboard's own
-  JavaScript adds. Another website can't add it, so it can't make a signed-in browser act (CSRF).
-"""
+"""Sign-in and permissions for the dashboard."""
 import secrets
 from datetime import timedelta
 from functools import wraps
@@ -18,6 +10,7 @@ from edge import users
 
 KEY_FILE = config.DB_PATH.parent / "secret_key"
 SAFE = ("GET", "HEAD", "OPTIONS")
+get_mode = lambda: "centre"            # set by the dashboard: "centre" or "home" (decides family permissions)
 
 
 def init_app(app):
@@ -26,7 +19,7 @@ def init_app(app):
         KEY_FILE.write_text(secrets.token_hex(32))
     app.secret_key = KEY_FILE.read_text().strip()
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                      SESSION_COOKIE_NAME="fallguard_session",
+                      SESSION_COOKIE_NAME="kinemera_session" + (f"_{config.SITE}" if config.SITE else ""),   # two installations on one laptop keep separate sign-ins
                       PERMANENT_SESSION_LIFETIME=timedelta(days=30))
 
     @app.before_request
@@ -37,21 +30,29 @@ def init_app(app):
 
 
 def current_user():
-    """The signed-in account as a dict, or None. Looked up once per request."""
+    """The signed-in account as a dict, or None."""
     if "user" not in g:
         uid = session.get("uid")
         row = users.get(uid) if uid else None
         if row is not None and (not row["active"] or session.get("pw") != row["password_hash"][-12:]):
             row = None                     # account turned off, or password changed elsewhere
         g.user = users.public(row) if row else None
+        if g.user:
+            mode = "home" if g.user["home_id"] else get_mode()     # a family with their own kit is always at home
+            g.user["caps"] = sorted(users.caps(g.user, mode, dev=config.DEV))
+            g.user["invite_roles"] = list(users.invite_roles(g.user, mode))
     return g.user
+
+
+def can(u, cap):
+    return bool(u) and cap in (u.get("caps") or ())
 
 
 def sign_in(row, remember=False):
     session.clear()
     session["uid"] = row["id"]
     session["pw"] = row["password_hash"][-12:]   # changing the password signs out other devices
-    session.permanent = bool(remember)
+    session.permanent = bool(remember)     # not remembered: signed out when the browser closes
     g.pop("user", None)
 
 
@@ -66,8 +67,8 @@ def sign_out():
     g.pop("user", None)
 
 
-def allow(*roles):
-    """API guard. No roles = any signed-in account."""
+def allow(*need):
+    """API guard. allow() = any signed-in account; allow("configure") = needs that capability; allow("respond", "care_write") = needs any one of them."""
     def deco(fn):
         @wraps(fn)
         def wrapper(*a, **kw):
@@ -76,7 +77,7 @@ def allow(*roles):
                 return jsonify({"error": "Please sign in again.", "signin": True}), 401
             if u["must_change"] and not getattr(fn, "_allow_temp", False):
                 return jsonify({"error": "Choose a new password first.", "signin": True}), 403
-            if roles and u["role"] not in roles:
+            if need and not any(can(u, c) for c in need):
                 return jsonify({"error": "Your account can't do that."}), 403
             return fn(*a, **kw)
         return wrapper
@@ -99,6 +100,3 @@ def page(fn):
         return fn(*a, **kw)
     return wrapper
 
-
-def is_staff(u):
-    return bool(u) and u["role"] in users.STAFF

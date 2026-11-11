@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinemera: it sees warmth, not faces</title>
+<meta name="description" content="Kinemera watches over an older parent or resident around the clock, without a camera. If they fall and can't get up, the right people hear about it within seconds.">
+{% include "_head.html" %}
+</head>
+<body class="landing">
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-cam-off" viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/></symbol>
+  <symbol id="i-cloud-off" viewBox="0 0 24 24"><path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.2"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.1 5.06"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+  <symbol id="i-siren" viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M21 12h1"/><path d="M18.5 4.5 18 5"/><path d="M2 12h1"/><path d="M12 2v1"/><path d="m4.93 4.93.7.7"/><path d="M12 12v6"/></symbol>
+</svg>
+
+<header class="nav" id="nav" data-on="dark">
+  <div class="wrap nav-in">
+    <a class="brand-link" href="/" aria-label="Kinemera home">{% include "_brand.html" %}</a>
+    <nav class="nav-links" aria-label="On this page">
+      <a href="#how">How it works</a><a href="#features">Features</a><a href="#who">Families and care centres</a><a href="#privacy">Privacy</a>
+    </nav>
+    <div class="nav-act">
+      {% if me %}<a class="btn btn-primary btn-sm" href="/app">Open Kinemera</a>
+      {% elif new %}<a class="signin" href="/start?for=centre">For care centres</a><a class="btn btn-primary btn-sm" href="/start">Sign up</a>
+      {% else %}<a class="signin" href="/join">Join with an invite</a><a class="btn btn-primary btn-sm" href="/login">Sign in</a>{% endif %}
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="story-track band-dark" id="story-track">
+  <div class="stage" id="stage">
+  <figure class="stage-art" role="img" aria-label="An ordinary bedroom drawn in thin lines turns into Kinemera's heat view: the walls, window and bed go cool violet and only the person glows warm.">
+    <canvas id="room"></canvas>
+  </figure>
+  <section class="hero band-dark" id="intro" aria-labelledby="h-hero">
+    <div class="wrap hero-in">
+      <div class="hero-copy">
+        <h1 id="h-hero"><span class="ln"><span>It sees warmth,</span></span><span class="ln warm"><span>not faces.</span></span></h1>
+        <p class="lede">Kinemera watches over an older parent or resident around the clock, without a camera. If they fall and can't get up, the right people hear about it within seconds.</p>
+        <div class="actions">
+          {% if me %}
+            <a class="btn btn-light" href="/app">Continue as {{ me.name.split()[0] }}<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <button class="btn btn-glass" type="button" id="signout">Sign out</button>
+          {% elif new %}
+            <a class="btn btn-light" href="/start">Sign up<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-glass" href="/start?for=centre">Set up a care centre</a>
+          {% else %}
+            <a class="btn btn-light" href="/login">Sign in<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-glass" href="/join">I have an invite</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <p class="stage-cue" aria-hidden="true">Scroll to see what Kinemera sees</p>
+    <p class="stage-line" aria-hidden="true"><span>No faces.</span> <span>No photos.</span> <span class="warm">Only warmth.</span></p>
+  </section>
+
+  <section class="minute band-dark" id="minute" aria-labelledby="h-minute">
+    <div class="wrap minute-in">
+      <div class="minute-copy">
+        <h2 class="minute-title" id="h-minute">The first minute after a fall</h2>
+        <div class="minute-strip">
+          <ol class="minute-track" id="minute-track">
+            <li data-tone="calm" aria-current="true"><time>0:00</time><b>Mdm Tan falls</b><span>In her room, a little after 2 am.</span></li>
+            <li data-tone="watch"><time>0:01</time><b>Kinemera waits a moment</b><span>If she gets back up in the next few seconds, nobody is woken.</span></li>
+            <li data-tone="crit"><time>0:03</time><b>Her caregiver's phone rings</b><span>She hasn't got up, so Aina is alerted, with a replay of the fall.</span></li>
+            <li data-tone="ok"><time>0:41</time><b>“I'm on my way”</b><span>Aina answered in 38 seconds, and everyone can see help is coming.</span></li>
+            <li data-tone="later"><time>4:30</time><b>Her daughter is told</b><span>Once Aina has checked on her, Sarah hears what happened and who is with her mum.</span></li>
+          </ol>
+          <div class="minute-rail" aria-hidden="true"><i id="minute-fill"></i><span style="--at:0">0:00</span><span style="--at:.25">0:01</span><span style="--at:.5">0:03</span><span style="--at:.75">0:41</span><span style="--at:1">4:30</span></div>
+        </div>
+      </div>
+      <div class="frame-wrap">
+        <figure class="live-frame" id="live-frame" aria-label="Kinemera's live heat view of Room 12: Mdm Tan falls, Kinemera waits a few seconds, then alerts Aina, the caregiver on duty, who answers">
+          <div class="screen-bar" aria-hidden="true"><span class="live-dot"><b>Live</b><span>Room 12, Bed B</span></span><span class="sensor-name">Sunrise Care Home</span></div>
+          <div class="frame-view" id="frame-view">
+            <p class="frame-chip" id="frame-chip" data-tone="calm" aria-hidden="true">Walking</p>
+          </div>
+        </figure>
+        <div class="phone" id="phone" aria-hidden="true">
+          <div class="phone-screen">
+            <span class="phone-isle"></span>
+            <p class="phone-time"><small id="ph-date">Thursday</small><b id="ph-clock">2:04</b></p>
+            <div class="notify" id="notify" data-state="crit">
+              <p class="notify-app">{% include "_mark_fallen.html" %}Kinemera<time>now</time></p>
+              <h3 id="nt-title">Fall detected</h3>
+              <p id="nt-body">Room 12, Bed B. Mdm Tan hasn't got up. You're on duty, Aina.</p>
+              <div class="notify-btns"><span id="nt-yes">I'm on it</span><span>False alarm</span></div>
+            </div>
+            <div class="widget" id="widget"><small>{% include "_mark.html" %}Kinemera · Room 12</small><b id="wg-word">All clear</b><span id="wg-detail">Mdm Tan is walking</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <svg class="wire" id="wire" aria-hidden="true"><path id="wire-path"/><circle id="wire-dot" r="5"/></svg>
+  <p class="person-tag" id="person-tag" aria-hidden="true"><i></i><span id="tag-word">Walking</span><b id="tag-temp">34.6 °C</b></p>
+  <p class="finder-label" id="finder-label" aria-hidden="true">What the sensor sees</p>
+  </div>
+  </div>
+
+  <section class="section" id="how" data-on="light" aria-labelledby="h-replay">
+    <div class="wrap">
+      <div class="head center">
+        <h2 id="h-replay">A fall, second by second.</h2>
+        <p>Every possible fall is saved as a short replay, so you can see exactly what happened and how quickly someone came.</p>
+      </div>
+    </div>
+    <div class="story" id="story">
+      <div class="story-pin">
+        <div class="wrap story-in" id="replay">
+          <div class="story-visual">
+            <div class="replay-view"><canvas id="rp-view" role="img" aria-label="The room at this moment"></canvas><span class="rp-clock" aria-hidden="true"><i class="rp-rew">Rewinding</i><b id="rp-t">0.0</b> s</span></div>
+            <div class="lanes" id="lanes">
+              <ul class="lane-names" aria-hidden="true"><li>Movement</li><li>Fall likelihood</li><li>Waiting</li><li>Alarm</li></ul>
+              <div class="lane-plot">
+                <canvas id="rp-lanes" aria-hidden="true"></canvas>
+                <input type="range" id="rp-scrub" min="0" max="22" step="0.05" value="0" aria-label="Position in the replay, in seconds">
+              </div>
+            </div>
+          </div>
+          <div class="story-side">
+            <ol class="moments" id="moments" aria-live="polite"></ol>
+            <p class="story-ctl"><button class="btn btn-secondary btn-sm" type="button" id="rp-play" aria-pressed="true">Pause</button></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="features" data-on="light" aria-labelledby="h-features">
+    <div class="wrap">
+      <div class="head split">
+        <h2 id="h-features">What happens after a fall.</h2>
+        <div class="gal-ctl">
+          <button class="round" type="button" id="gal-prev" aria-label="Previous"><svg aria-hidden="true"><use href="#i-chev-l"/></svg></button>
+          <button class="round" type="button" id="gal-next" aria-label="Next"><svg aria-hidden="true"><use href="#i-chev"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="wrap"><div class="gal-wire" aria-hidden="true"><i id="gal-wire"></i></div></div>
+    <div class="gallery" id="gallery" tabindex="0" aria-label="Features">
+      <article class="card c-alarm" data-watch>
+        <div class="card-vis tint-warm">
+          <div class="alarm-phone" aria-hidden="true"><div>
+            <small><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>Room 12, Bed B</small>
+            <b>Fall<br>detected</b>
+            <p>Mdm Tan hasn't got up. Please check on her now.</p>
+            <span class="t">0:12 <small>since the alert</small></span>
+            <i>I'm on it</i><i>It was a false alarm</i>
+          </div></div>
+        </div>
+        <div class="card-text"><h3>It rings until someone answers</h3><p>Every phone that should hear it rings at full volume. One tap on “I'm on it” lets everyone else know help is coming.</p></div>
+      </article>
+      <article class="card c-count">
+        <div class="card-vis dark">
+          <div class="mini count-view" aria-hidden="true">
+            <canvas id="count-canvas"></canvas>
+            <span class="vis-chip" id="count-chip" data-tone="watch"><i></i><span id="count-text">Alarm in 3 s</span></span>
+            <span class="count-bar"><i id="count-fill"></i></span>
+          </div>
+        </div>
+        <div class="card-text"><h3>A few seconds to get up</h3><p>Most stumbles end with someone back on their feet. When that happens, nobody is woken up for nothing.</p></div>
+      </article>
+      <article class="card c-replay">
+        <div class="card-vis">
+          <div class="replay-mini" aria-hidden="true">
+            <div class="strip">
+              <figure><div class="mini"><canvas data-t="12.75"></canvas></div><figcaption><b>Falling</b><span>−0.4 s</span></figcaption></figure>
+              <figure><div class="mini"><canvas data-t="13.2"></canvas></div><figcaption><b>On the floor</b><span>0 s</span></figcaption></figure>
+              <figure><div class="mini"><canvas data-t="16.2"></canvas></div><figcaption><b>Still down</b><span>+3 s</span></figcaption></figure>
+            </div>
+            <div class="player-mini"><span class="pm-play"></span><span class="pm-track"><i class="pm-fill"></i><i class="pm-mark"></i></span><span class="pm-time">0:11 / 0:16</span></div>
+          </div>
+        </div>
+        <div class="card-text"><h3>Every fall, replayed</h3><p>See what happened before, during and after a fall, and how quickly help arrived.</p></div>
+      </article>
+      <article class="card c-zones">
+        <div class="card-vis dark"><div class="mini" aria-hidden="true"><canvas id="mini-zone"></canvas><span class="vis-chip" data-tone="ok"><i></i>Resting in bed</span></div></div>
+        <div class="card-text"><h3>Rest without false alarms</h3><p>Mark the bed and the sofa, and lying down there never sets off an alert.</p></div>
+      </article>
+      <article class="card c-sos">
+        <div class="card-vis">
+          <div class="sos" aria-hidden="true">
+            <div class="sos-row"><svg><use href="#i-siren"/></svg><span><b>Emergency services</b>Ambulance</span><em>999</em></div>
+            <dl><dt>Where</dt><dd>12 Jalan Melati, 2nd floor. Key under the mat.</dd><dt>Health</dt><dd>Diabetic. Takes warfarin.</dd><dt>Doctor</dt><dd>Dr Lim, Klinik Melati</dd></dl>
+          </div>
+        </div>
+        <div class="card-text"><h3>Ready for the ambulance</h3><p>The address, medicines and allergies appear on the alarm, with the emergency number one tap away.</p></div>
+      </article>
+      <article class="card c-hub" data-watch>
+        <div class="card-vis">
+          <svg class="local" viewBox="0 0 340 260" aria-hidden="true">
+            <path class="flow" d="M90 64 C90 92 140 88 150 112"/>
+            <path class="flow" d="M250 64 C250 92 200 88 190 112"/>
+            <path class="flow" d="M170 158 L170 198"/>
+            <path class="cut" d="M246 135 L290 135"/>
+            <g class="node"><rect x="25" y="24" width="130" height="40" rx="12"/><text x="90" y="49">Thermal sensor</text></g>
+            <g class="node"><rect x="185" y="24" width="130" height="40" rx="12"/><text x="250" y="49">Motion sensor</text></g>
+            <g class="node hub-node"><rect x="94" y="112" width="152" height="46" rx="14"/><circle class="led" cx="116" cy="135" r="4"/><text x="178" y="140">Kinemera hub</text></g>
+            <g class="node"><rect x="94" y="198" width="152" height="40" rx="12"/><text x="170" y="223">Phones at home</text></g>
+            <g class="off"><rect x="290" y="120" width="44" height="30" rx="10"/><text x="312" y="139">Web</text><path d="M286 126 l8 8 M294 126 l-8 8"/></g>
+          </svg>
+        </div>
+        <div class="card-text"><h3>It stays in the home</h3><p>Kinemera runs on a small hub in the house, and nothing is ever sent to the internet.</p></div>
+      </article>
+    </div>
+    <div class="gal-dots" id="gal-dots" aria-hidden="true"></div>
+  </section>
+
+  <section class="section" id="who" data-on="light" aria-labelledby="h-who">
+    <div class="wrap">
+      <div class="head center">
+        <h2 id="h-who">Who gets the alarm.</h2>
+        <p>Set it up for a family at home or for a care centre. What changes is who is called first.</p>
+      </div>
+    </div>
+    <div class="reach" id="reach">
+      <div class="reach-pin">
+        <div class="wrap reach-in">
+          <div class="seg reach-switch" role="radiogroup" aria-label="Show who is alerted">
+            <button type="button" role="radio" aria-checked="true" data-mode="centre">In a care centre</button><button type="button" role="radio" aria-checked="false" data-mode="home">At home</button>
+          </div>
+          <svg class="reach-dia" id="reach-dia" viewBox="0 0 1000 600" role="img" aria-labelledby="reach-say"><g id="reach-zoom"></g></svg>
+          <p class="reach-say" id="reach-say" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="modes">
+        <article class="mode" id="home">
+          <h3>At home</h3>
+          <p class="mode-sub">There's no care team to wait for, so the whole family hears at once.</p>
+          <ol class="chain" aria-label="Who is alerted at home">
+            <li class="chain-head" aria-hidden="true"><span></span><span></span><span class="axis"><i>Fall confirmed</i><i>2 min</i></span><span></span></li>
+            <li><span class="av" data-tone="crit">A</span><span class="person"><b>Aisha</b>granddaughter</span><span class="track"><i class="ring" style="--at:0"></i></span><span class="when" data-tone="crit">Rings at once</span></li>
+            <li><span class="av" data-tone="crit">O</span><span class="person"><b>Omar</b>son</span><span class="track"><i class="ring" style="--at:0"></i></span><span class="when" data-tone="crit">Rings at once</span></li>
+            <li><span class="av" data-tone="crit">M</span><span class="person"><b>Mei</b>niece</span><span class="track"><i class="ring" style="--at:0"></i></span><span class="when" data-tone="crit">Rings at once</span></li>
+          </ol>
+          <ul class="mode-facts"><li>One family member sets it up with the code on the hub and invites everyone else.</li><li>Anyone can answer, and the others see who did.</li></ul>
+        </article>
+        <article class="mode">
+          <h3>In a care centre</h3>
+          <p class="mode-sub">The caregivers on duty hear first. The family is told once someone has checked on them.</p>
+          <ol class="chain" aria-label="Who is alerted in a care centre">
+            <li class="chain-head" aria-hidden="true"><span></span><span></span><span class="axis"><i>Fall confirmed</i><i>2 min</i></span><span></span></li>
+            <li><span class="av" data-tone="crit">A</span><span class="person"><b>Aina</b>caregiver, on duty</span><span class="track"><i class="ring" style="--at:0"></i></span><span class="when" data-tone="crit">Rings at once</span></li>
+            <li><span class="av" data-tone="later">B</span><span class="person"><b>Ben</b>caregiver</span><span class="track"><i class="ring later" style="--at:1"></i></span><span class="when" data-tone="later">If nobody answers</span></li>
+            <li><span class="av" data-tone="info">S</span><span class="person"><b>Sarah</b>daughter</span><span class="track"><i class="sees" style="--at:1"></i></span><span class="when" data-tone="info">Told once checked</span></li>
+            <li><span class="av" data-tone="info">L</span><span class="person"><b>Nurse Lim</b>admin</span><span class="track"><i class="sees" style="--at:0"></i></span><span class="when" data-tone="info">Kept informed</span></li>
+          </ol>
+          <ul class="mode-facts"><li>The centre's admin invites caregivers and families.</li><li>Families can follow how their relative is doing, day to day.</li></ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="privacy band-dark" id="privacy" aria-labelledby="h-keeps">
+    <div class="wrap">
+      <div class="head center">
+        <h2 id="h-keeps">This is what it stores.</h2>
+        <p>Temperatures, not pictures. Enough to know someone is standing, sitting or on the floor. Never enough to know who they are.</p>
+      </div>
+      <div class="store-pin" id="store-pin"><div class="store-sticky">
+      <figure class="numbers" id="numbers-fig" aria-label="A room as a camera would see it turns into heat, then into a grid of temperature readings where only the warm readings form the shape of a person">
+        <div class="num-stage"><div class="num-grid" id="numbers"></div><canvas class="num-canvas" id="num-canvas" aria-hidden="true"></canvas></div>
+        <figcaption>A moment in the room, in degrees Celsius.</figcaption>
+        <div class="record" id="record">
+          <p class="record-k">And after a fall, a short note of what happened</p>
+          <dl><div><dt>When</dt><dd>2:04 am</dd></div><div><dt>Where</dt><dd>Room 12, Bed B</dd></div><div><dt>What happened</dt><dd>A fall. She stayed down.</dd></div><div><dt>Who came</dt><dd>Aina, after 38 s</dd></div></dl>
+        </div>
+      </figure>
+      </div></div>
+      <ul class="nots">
+        <li><svg aria-hidden="true"><use href="#i-cam-off"/></svg><span>No photos, no video. The sensor can't take them.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-cloud-off"/></svg><span>Nothing leaves the home. It all stays on the hub.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-hand"/></svg><span>No button to press, because someone who has fallen may not reach one.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section setup" id="setup" data-on="light" aria-labelledby="h-bring">
+    <div class="wrap">
+      <div class="head center">
+        <h2 id="h-bring">Setting it up at home.</h2>
+        <p>A thermal sensor for the room, a motion sensor clipped at the waist, and the hub they both talk to.</p>
+      </div>
+      <div class="kit3d" id="kit3d" aria-hidden="true">
+        <div class="k3-floor"></div>
+        <svg class="k3-links" id="k3-links"><path/><path/></svg>
+        <div class="k3-scene" id="k3-scene"><div class="k3-part" data-part="sensor"></div><div class="k3-part" data-part="hub"></div><div class="k3-part" data-part="worn"></div></div>
+        <p class="k3-tag" data-for="sensor" data-side="left"><b>Thermal sensor</b><span>High in a corner of the room</span></p>
+        <p class="k3-tag" data-for="hub" data-side="below"><b>Kinemera hub</b><span>Everything stays here, at home</span></p>
+        <p class="k3-tag" data-for="worn" data-side="right"><b>Motion sensor</b><span>Clipped at the waist</span></p>
+      </div>
+      <figure class="sv" id="sv">
+        <div class="sv-frame">
+          <video id="sv-video" controls preload="none" playsinline data-poster="{{ url_for('static', filename='media/setup/posters/setup-intro.jpg') }}" aria-describedby="sv-note">
+            <source src="{{ url_for('static', filename='media/setup/kinemera-home-setup.mp4') }}" type="video/mp4">
+          </video>
+        </div>
+        <figcaption><b>Watch the whole setup</b><span class="sv-len">1:53</span><span class="sv-note" id="sv-note">Narrated, with captions in the picture, so it works with the sound off too.</span></figcaption>
+      </figure>
+
+      <div class="stepper" id="stepper">
+        <header class="stepper-head">
+          <div><h3 id="h-steps">The nine steps</h3><p>When you set up for real, Kinemera checks each step with your own sensors.</p></div>
+          <div class="gal-ctl">
+            <button class="round" type="button" id="st-prev" aria-label="Previous step"><svg aria-hidden="true"><use href="#i-chev-l"/></svg></button>
+            <button class="round" type="button" id="st-next" aria-label="Next step"><svg aria-hidden="true"><use href="#i-chev"/></svg></button>
+          </div>
+        </header>
+        <div class="stepper-body">
+          <div class="ember" id="ember" aria-hidden="true"><img alt="" width="90" height="95" data-src="{{ url_for('static', filename='ember/ember-open.svg') }}"></div>
+          <ol class="st-track" id="st-track" tabindex="0" aria-labelledby="h-steps">
+            {% for clip, title, line in [
+              ("01-hub", "Plug in the hub", "Somewhere central, near a socket. The light turns green when it's ready."),
+              ("02-scan", "Scan the setup card", "Point your phone's camera at the code on the card. It fills everything in for you."),
+              ("03-mount", "Put up the thermal sensor", "High in a corner of the room they spend the day in."),
+              ("04-aim", "Check what it sees", "Walk to the middle of the room. Their whole body should be in view."),
+              ("05-motion", "Clip on the motion sensor", "Clipped at the waist, where it feels a fall most clearly. A gentle shake shows it's working."),
+              ("06-zones", "Mark the bed and sofa", "Draw a box round each one, so lying down to rest is never taken for a fall."),
+              ("07-details", "Add the emergency details", "The address, and the health information an ambulance crew will ask for."),
+              ("08-invite", "Invite the family", "Send each person a link. They choose their own password."),
+              ("09-test", "Send a test alert", "Every phone rings. Tap “I'm on it”, and you're all set.")] %}
+            <li class="st-card" aria-label="Step {{ loop.index }} of 9: {{ title }}">
+              <div class="st-media"><video muted loop playsinline preload="none" aria-hidden="true" data-src="{{ url_for('static', filename='media/setup/clips/setup-' ~ clip ~ '.mp4') }}" data-poster="{{ url_for('static', filename='media/setup/posters/setup-' ~ clip ~ '.jpg') }}"></video></div>
+              <p class="st-n">Step {{ loop.index }} of 9</p>
+              <h4>{{ title }}</h4>
+              <p>{{ line }}</p>
+            </li>
+            {% endfor %}
+          </ol>
+        </div>
+        <div class="st-dots" id="st-dots"></div>
+      </div>
+
+      <ul class="downloads">
+        <li><a class="dl" href="{{ url_for('static', filename='media/setup/kinemera-home-quick-start.pdf') }}" download><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6"/><path d="m9 14 3 3 3-3"/></svg><span><b>Quick-start guide</b><small>PDF, 892 KB</small></span></a></li>
+        <li><a class="dl" href="{{ url_for('static', filename='media/setup/kinemera-when-the-alarm-goes-off.pdf') }}" download><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6"/><path d="m9 14 3 3 3-3"/></svg><span><b>When the alarm goes off: fridge sheet</b><small>PDF, 70 KB</small></span></a></li>
+      </ul>
+
+      <div class="door" id="door">
+        <div class="door-screen">
+          {% if me %}
+          <h3>Welcome back, {{ me.name.split()[0] }}.</h3>
+          <a class="btn btn-primary" href="/app">Open Kinemera<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          {% else %}
+          <h3>Got a kit in front of you?</h3>
+          <p>Sign up with the code on the hub's label, then the setup walks you through every step.</p>
+          <a class="btn btn-primary" href="{{ '/start' if new else '/signup' }}">I have my own Kinemera kit<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <p class="door-foot">Family of someone in a care centre? <a class="text-link" href="/join">Join with your invite</a></p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot" data-on="light">
+  <div class="wrap">
+    {% include "_brand.html" %}
+    <p>Fall detection without cameras, for families and care centres.</p>
+    <nav aria-label="Footer">
+      {% if me %}<a href="/app">Open Kinemera</a>{% else %}<a href="{{ '/start' if new else '/signup' }}">Sign up</a>{% if not new %}<a href="/login">Sign in</a><a href="/join">Join with an invite</a>{% endif %}{% endif %}
+    </nav>
+  </div>
+</footer>
+
+<script src="{{ asset('heatfield.js') }}"></script>
+<script src="{{ asset('heatroom.js') }}"></script>
+<script src="{{ asset('heatcursor.js') }}"></script>
+<script src="{{ asset('landing.js') }}"></script>
+</body>
+</html>

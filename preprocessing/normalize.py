@@ -19,8 +19,6 @@ def fit_stats(X_thermal, X_imu):
 def apply_stats(X_thermal, X_imu, stats):
     Xt = (X_thermal - stats["thermal_mean"]) / stats["thermal_std"]
     Xi = (X_imu - np.array(stats["imu_mean"])) / np.array(stats["imu_std"])
-    # NaN windows (no IMU data landed in them) become 0 after normalizing,
-    # a neutral value the model can learn is "no signal" rather than a spike
     Xi = np.nan_to_num(Xi, nan=0.0)
     return Xt.astype("float32"), Xi.astype("float32")
 

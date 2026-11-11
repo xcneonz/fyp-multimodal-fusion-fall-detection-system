@@ -1,0 +1,45 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #fff; font-family: "Liberation Sans", Arial, sans-serif; color: #333; padding: 30px; }
+.screen { position: relative; background: #fff; border: 2px solid #777; border-radius: 10px; overflow: hidden; margin-bottom: 40px; }
+.desk { width: 1280px; height: 800px; }
+.phone { width: 390px; height: 800px; border-radius: 36px; border-width: 8px; border-color: #555; }
+.pair { display: flex; gap: 40px; align-items: flex-start; }
+.row { display: flex; gap: 14px; }
+.col { display: flex; flex-direction: column; gap: 12px; }
+.f1 { flex: 1; }
+.box { border: 1.5px solid #9E9E9E; border-radius: 8px; background: #fff; padding: 14px; }
+.fill { background: #EEE; }
+.dark { background: #555; color: #fff; border-color: #555; }
+.mid { background: #BDBDBD; border-color: #9E9E9E; }
+.img { position: relative; border: 1.5px solid #9E9E9E; border-radius: 6px; background: #E6E6E6; overflow: hidden; }
+.img::before, .img::after { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), #A8A8A8, transparent calc(50% + 1px)); }
+.img::after { background: linear-gradient(to top left, transparent calc(50% - 1px), #A8A8A8, transparent calc(50% + 1px)); }
+.img span { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #E6E6E6; padding: 3px 8px; font-size: 13px; color: #555; white-space: nowrap; }
+.line { height: 9px; border-radius: 5px; background: #D6D6D6; margin: 7px 0; }
+.h1 { font-size: 40px; font-weight: 700; line-height: 1.05; color: #222; }
+.h2 { font-size: 24px; font-weight: 700; color: #222; }
+.h3 { font-size: 16px; font-weight: 700; color: #222; }
+.t { font-size: 13px; color: #555; line-height: 1.4; }
+.lbl { font-size: 12px; color: #666; margin-bottom: 4px; }
+.in { height: 38px; border: 1.5px solid #9E9E9E; border-radius: 6px; background: #fff; display: flex; align-items: center; padding: 0 10px; font-size: 13px; color: #999; }
+.btn { height: 38px; border: 1.5px solid #777; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; font-size: 13px; font-weight: 700; color: #333; background: #fff; }
+.btn.p { background: #444; color: #fff; border-color: #444; }
+.chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 1.5px solid #9E9E9E; border-radius: 14px; font-size: 12px; margin: 0 6px 6px 0; }
+.chip.on { background: #555; color: #fff; border-color: #555; }
+.side { position: absolute; left: 0; top: 0; bottom: 0; width: 200px; border-right: 1.5px solid #BDBDBD; background: #F5F5F5; padding: 18px 14px; }
+.side .nav { height: 30px; border-radius: 6px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 13px; margin-bottom: 4px; }
+.side .nav i { width: 14px; height: 14px; border: 1.5px solid #888; border-radius: 3px; }
+.side .nav.on { background: #fff; border: 1.5px solid #BDBDBD; font-weight: 700; }
+.main { position: absolute; left: 200px; right: 0; top: 0; bottom: 0; padding: 22px 26px; }
+.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.dot { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid #888; background: #eee; display: inline-block; }
+.logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+.logo::before { content: ""; width: 20px; height: 15px; background: repeating-linear-gradient(90deg, #888 0 4px, transparent 4px 6px); }
+.n { position: absolute; z-index: 5; width: 30px; height: 30px; border-radius: 50%; background: #D9531A; color: #fff; font: 700 15px/30px "Liberation Sans", Arial; text-align: center; box-shadow: 0 0 0 3px #fff; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tbl td, .tbl th { border-bottom: 1px solid #DDD; padding: 8px 6px; text-align: left; }
+.tbl th { color: #666; font-weight: 700; }
+.grid { background-image: linear-gradient(#cfcfcf 1px, transparent 1px), linear-gradient(90deg, #cfcfcf 1px, transparent 1px); background-size: 14px 14px; background-color: #E0E0E0; }
+.ov { position: absolute; inset: 0; background: rgba(0,0,0,.35); }
+.cap { font-size: 12px; color: #777; }

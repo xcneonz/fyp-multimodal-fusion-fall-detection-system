@@ -10,12 +10,6 @@ from preprocessing.normalize import fit_stats, apply_stats, save_stats
 LABEL_TO_IDX = {name: i for i, name in enumerate(ACTIVITY_LABELS)}
 
 
-# webcam/synthetic trials are for testing the pipeline only
-ALLOW_SIMULATED = os.environ.get("ALLOW_SIMULATED") == "1"
-
-# converted datasets in data/external/<name>/ (preprocessing/import_external.py):
-#   python -m preprocessing.build_dataset --external all        (or --external friend_v1,friend_v2)
-# or set EXTERNAL=all. Off by default, so your own recordings are used unless you ask.
 def _external_names():
     val = os.environ.get("EXTERNAL", "")
     if "--external" in sys.argv:
@@ -49,27 +43,19 @@ def _meta(npz, key, default=""):
 
 
 def load_all_trials():
-    trials, skipped = [], 0
+    trials = []
     for path in sorted(glob.glob(str(RAW_DIR / "*.npz"))):
         npz = np.load(path)
-        source = str(npz["thermal_source"]) if "thermal_source" in npz.files else "unknown"
-        if source != "mlx90640" and not ALLOW_SIMULATED:
-            skipped += 1
-            continue
         label = str(npz["label"])
         if label not in LABEL_TO_IDX:
             print(f"skipping {path}: unknown label '{label}'")
             continue
         trials.append((path, label, npz))
-    if skipped:
-        print(f"left out {skipped} trials recorded with a simulated thermal source "
-              "(set ALLOW_SIMULATED=1 to include them)")
     return trials + load_external_trials()
 
 
 def split_by_person(trials, val_frac=0.15, test_frac=0.15, seed=0, allow_test=True):
-    """Trials that carry a participant ID are split by PERSON, so the test set is people
-    the model never trained on. A dataset's own train/test split is respected when it has one."""
+    """Trials that carry a participant ID are split by PERSON, so the test set is people the model never trained on."""
     rng = np.random.default_rng(seed)
     train, val, test = [], [], []
     marked = [t for t in trials if _meta(t[2], "split") in ("train", "test")]
@@ -84,7 +70,6 @@ def split_by_person(trials, val_frac=0.15, test_frac=0.15, seed=0, allow_test=Tr
     for t in rest:
         p = _meta(t[2], "participant")
         (test if p in test_p else val if p in val_p else train).append(t)
-    # validation from the marked "train" people too, if none was set aside
     if not val and train:
         tp = sorted({_meta(t[2], "participant") for t in train})
         if len(tp) >= 3:
@@ -115,17 +100,13 @@ STANDING_KEEP = 3        # keep 1 in 3 "standing" windows, so standing doesn't s
 
 
 def window_labels(npz, label, n):
-    """A label per window. Recordings with known action times are labelled second by second:
-    before the action = standing, during = the activity, after = the activity if the person stays
-    down (falls, lying, sitting...) or standing if they're upright again. -1 = leave the window out.
-    Recordings without timing (our own Record page trials) keep one label for the whole trial."""
+    """A label per window."""
     ts = npz["thermal_ts"]
     starts = list(range(0, len(ts) - WINDOW_FRAMES + 1, WINDOW_STRIDE))[:n]
     w0 = np.array([ts[i] for i in starts]); w1 = np.array([ts[i + WINDOW_FRAMES - 1] for i in starts])
     a0 = float(npz["action_start"]) if "action_start" in npz.files else float("nan")
     a1 = float(npz["action_end"]) if "action_end" in npz.files else float("nan")
     if not (np.isfinite(a0) and np.isfinite(a1)):
-        # older converted data: only the fall start is known; windows before a fall are dropped
         start = float(npz["event_start"]) if "event_start" in npz.files else float("nan")
         out = np.full(n, LABEL_TO_IDX[label])
         if label.startswith("fall") and np.isfinite(start):
@@ -143,7 +124,6 @@ def window_labels(npz, label, n):
             out[k] = standing if k % STANDING_KEEP == 0 else -1 # waiting to start
         elif w0[k] > a1:
             out[k] = LABEL_TO_IDX[label] if stays else (standing if k % STANDING_KEEP == 0 else -1)
-        # windows just touching the start/end of the action are ambiguous: left out
     return out
 
 
@@ -173,8 +153,6 @@ def main():
         print("no usable trials in data/raw yet, record some first")
         return
 
-    # our own recordings (no participant ID yet) keep the original per-activity split;
-    # anything with participant IDs is split by person
     own = [t for t in trials if "participant" not in t[2].files]
     grouped = [t for t in trials if "participant" in t[2].files]
     synthetic = [t for t in grouped if _meta(t[2], "is_synthetic") == "True"]
@@ -183,7 +161,6 @@ def main():
     if grouped:
         real_grouped = [t for t in grouped if t not in synthetic]
         a, b, c = split_by_person(real_grouped)
-        # synthetic data never goes into the test set when there is real data to test on
         d, e, f = split_by_person(synthetic, allow_test=not real_exists)
         train_t, val_t, test_t = train_t + a + d, val_t + b + e, test_t + c + f
         if synthetic and not real_exists:
@@ -213,7 +190,6 @@ def main():
     np.savez_compressed(PROCESSED_DIR / "val.npz", X_thermal=Xt_va, X_imu=Xi_va, y=y_va)
     np.savez_compressed(PROCESSED_DIR / "test.npz", X_thermal=Xt_te, X_imu=Xi_te, y=y_te)
     save_stats(stats, PROCESSED_DIR / "norm_stats.json")
-    # what the test set is, so model/compare.py can say so next to the results
     import json
     (PROCESSED_DIR / "split_info.json").write_text(json.dumps({
         "test_is_synthetic": bool(test_t) and all(_meta(t[2], "is_synthetic") == "True" for t in test_t),

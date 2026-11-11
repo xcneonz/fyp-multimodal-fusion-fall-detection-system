@@ -1,30 +1,22 @@
-"""
-FallGuard live dashboard.
-
-Run from the project root:
-    python -m dashboard.app
-then open http://127.0.0.1:5000 (the first visit asks you to create the admin account).
-
-Who can do what (see dashboard/auth.py and edge/users.py):
-    admin      accounts, all settings, recording training data, the activity log
-    caregiver  live view, responds to alerts, on duty / off duty, care log, incident notes
-    family     calm home screen, care log (asks for check-ins), incident history;
-               alerted only when the caregivers don't respond in time (escalation)
-
-Three background threads feed the browser over Socket.IO (WebSockets):
-    thermal  frame + posture features, ~8 per second
-    imu      new phone samples, ~10 batches per second (also feeds the detector)
-    status   once a second: sensor health, alert state, today's numbers
-
-The detector is the rule-based one in edge/detector.py. When the trained
-model is ready it plugs in at the same place (imu_loop / thermal_loop).
-"""
+"""Kinemera live dashboard."""
+import base64
 import logging
 import os
+import sys
+
+for _flag, _var in (("--site", "KINEMERA_SITE"), ("--port", "DASHBOARD_PORT")):
+    if _flag in sys.argv[1:-1]:
+        os.environ[_var] = sys.argv[sys.argv.index(_flag) + 1]
+if "--dev" in sys.argv:                 # developer tools: training data, the AI model page, heat source switch
+    os.environ["KINEMERA_DEV"] = "1"
+if "--site" in sys.argv:
+    os.environ.setdefault("MOCK_IMU", "1")
+    os.environ.setdefault("DASHBOARD_PORT", "5001")      # next to the first installation, not on top of it
 from pathlib import Path
 import threading
 import time
 import traceback
+import webbrowser
 from collections import deque
 from logging.handlers import RotatingFileHandler
 
@@ -36,13 +28,17 @@ import config
 from capture.phyphox_client import make_imu_client
 from capture.thermal_capture import CHOICES as THERMAL_CHOICES, close as close_thermal, make_thermal
 import json
+import re
+from urllib.parse import urlsplit
 
 from dashboard import auth
-from dashboard.auth import allow, current_user, is_staff, page, temp_ok
-from edge import clips as clipmod, db, recorder as rec, thermal_features, users
+from dashboard.auth import allow, can, current_user, page, temp_ok
+from edge import clips as clipmod, db, guide, homes, kit, mailer, recorder as rec, thermal_features, users, voice as voicemod
+from edge.wellbeing import Wellbeing
 from edge.activity import ActivityTracker
 from edge.detector import Detector
 from edge import model_runtime
+from preprocessing.windowing import to_model_grid
 
 app = Flask(__name__)
 auth.init_app(app)
@@ -50,8 +46,7 @@ auth.init_app(app)
 
 @app.context_processor
 def _asset_urls():
-    """Static files get ?v=<last changed time>, so the browser always loads the newest version
-    after an update instead of an old copy from its cache."""
+    """Static files get ?v=<last changed time>, so the browser always loads the newest version after an update instead of an old copy from its cache."""
     from flask import url_for
 
     def asset(filename):
@@ -65,14 +60,14 @@ socketio = SocketIO(app, async_mode="threading")
 
 STARTED = time.time()
 
-# problems are written to data/dashboard.log so they can be checked afterwards
 config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-log = logging.getLogger("fallguard")
+log = logging.getLogger("kinemera")
 log.setLevel(logging.INFO)
 _fh = RotatingFileHandler(config.DB_PATH.parent / "dashboard.log", maxBytes=500_000, backupCount=1, encoding="utf-8")
 _fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
 log.addHandler(_fh)
 SEND_HZ = 25                  # phone samples per second sent to the browser
+SHAKE_MS2 = 1.5               # movement this far from still counts as "it felt that" in the setup
 
 
 class Settings:
@@ -80,24 +75,70 @@ class Settings:
 
     def __init__(self):
         self.value = dict(db.DEFAULT_SETTINGS)          # replaced by saved values in main()
+        self.homes = {}                                 # home id -> its own settings, read when first needed
+
+    def _own(self, home):
+        if home not in self.homes:
+            h = homes.get(home)
+            if h is None:
+                return None
+            self.homes[home] = h["settings"]
+        return self.homes[home]
+
+    def at(self):
+        """Where the sensors are: None for the hub's own place, or a home's id."""
+        home = self.value.get("sensors_at")
+        return home if home is not None and self._own(home) is not None else None
 
     def get(self):
-        return self.value
+        return self.of(self.at())
 
-    def save(self, changes):
-        self.value = db.save_settings(changes)
-        return self.value
+    def of(self, home):
+        own = self._own(home) if home is not None else None
+        if own is None:
+            return self.value
+        return {**self.value, **{k: db.DEFAULT_SETTINGS[k] for k in homes.OWN if k in db.DEFAULT_SETTINGS},
+                **own, "care_mode": "home", "place_name": ""}
+
+    def save(self, changes, home=None):
+        if home is None:
+            self.value = db.save_settings(changes)
+        else:
+            self.homes[home] = homes.save_settings(home, changes) or {}
+        return self.of(home)
 
 
 settings = Settings()
+
+
+def place(u):
+    """The place an account belongs to: None for the hub's own (the care centre), or its home's id."""
+    return u.get("home_id") if u else None
+
+
+def here(u):
+    """The sensors are watching this account's place right now."""
+    return place(u) == settings.at()
+
+
+def public_settings(home=None):
+    """The settings without the private ones (the address and health information for the alert screen): those only go to the accounts that respond or look after the person, through /api/emergency."""
+    return {k: v for k, v in settings.of(home).items() if k not in db.PRIVATE_SETTINGS}
+
+
+def room(kind, home):
+    """Socket rooms are per place, so nobody gets another place's status, heat view or alerts."""
+    return f"{kind}-{home or 0}"
+
+
+HUB_ID = kit.label()["kit_id"]          # this hub's label (edge/kit.py)
 detector = Detector(settings.get)
 tracker = ActivityTracker()
 recorder = rec.Recorder()
 clips = clipmod.ClipKeeper()
 
-# shown on the Record page; order = how they appear
 RECORD_INFO = {
-    "walking": ("Walking", "daily", "Walk across the camera's view and back at a normal pace."),
+    "walking": ("Walking", "daily", "Walk across the sensor's view and back at a normal pace."),
     "sit_quickly": ("Sit down quickly", "daily", "Drop into a chair fast. A classic false alarm the model must learn to ignore."),
     "bend_pick_up": ("Bend and pick up", "daily", "Bend down to pick something off the floor, then stand back up."),
     "kneel": ("Kneel", "daily", "Kneel on one or both knees for a moment, then stand."),
@@ -126,32 +167,112 @@ def wanted_source():
 switch_event = threading.Event()        # set when someone picks another source, so it changes at once
 
 
-# every possible fall gets a 16 s clip (10 s before, 6 s after) for replay and training
 detector.on_start = lambda event_id, started: clips.begin(event_id, started, _thermal_source())
-# escalation: the family is only brought in when the on-duty caregivers can't be reached in time
 detector.responders = lambda: len(users.on_duty())
+detector.alert_everyone = lambda: settings.get().get("care_mode") == "home"
 
 
 def _on_escalate(event_id, reason):
-    users.audit(None, "System", "Family alerted", f"Event {event_id}: {reason}")
-    log.info("event %s escalated to family: %s", event_id, reason)
+    users.audit(None, "System", "Every caregiver alerted", f"Event {event_id}: {reason}")
+    log.info("event %s: every caregiver alerted (%s)", event_id, reason)
 
 
 detector.on_escalate = _on_escalate
 
+voice = voicemod.VoiceCheck(on_change=db.add_voice)      # the room speaker's check-in (edge/voice.py)
+voice_at = {"event": None, "state": "idle"}
+
+
+def _told():
+    """Who the room speaker says it told, once the fall is confirmed."""
+    if settings.get().get("care_mode") == "home":
+        return "the family"
+    duty = [voicemod.spoken_name(p["name"]) for p in users.on_duty()]
+    return voicemod.told_words(duty) if duty else "every caregiver"
+
+
+def follow_voice():
+    """Once a second: tells the room speaker where the alert is. It follows the alert and never changes it."""
+    snap = detector.snapshot()
+    state, eid = snap["state"], snap.get("event_id") or detector.event_id
+    at = voice_at
+    if state in ("verifying", "confirmed", "responding") and eid != at["event"]:
+        if at["event"] is not None:
+            voice.stop(at["event"])
+        at["event"], at["state"] = eid, "idle"
+        if state != "responding" and settings.get().get("voice_checkin", True):
+            voice.start(eid, settings.get().get("person_name") or "", snap["is_test"])
+    if at["event"] is not None:
+        if state == "confirmed" and at["state"] != "confirmed":
+            voice.confirmed(eid, _told())
+        elif state == "responding" and at["state"] != "responding":
+            voice.responding(eid, snap.get("responder") or "")
+        elif state == "idle":
+            e = db.get_event(at["event"])
+            if e and e["status"] == db.RECOVERED:
+                voice.recovered(at["event"])
+            else:
+                voice.stop(at["event"])
+            at["event"] = None
+    at["state"] = state
+
+
+def voice_status():
+    """The room speaker, for Devices, Settings and the alert screen."""
+    return {"ready": voice.ready, "starting": voice.loading, "why": voice.why, "on": bool(settings.get().get("voice_checkin", True)),
+            "parts": voice.parts, "check": voice.public()}
+
+
+def notice_words(kind, since, home=None):
+    """A wellbeing notice as a title and a sentence, for the alert and the activity log."""
+    name = settings.of(home).get("person_name") or "They"
+    mins = max(1, round((time.time() - since) / 60))
+    span = f"{mins // 60} hour{'s' if mins // 60 > 1 else ''}" if mins >= 60 else f"{mins} minutes"
+    at = time.strftime("%H:%M", time.localtime(since))
+    if kind == "bed":
+        return f"Out of bed for {span}", f"{name} got up at {at} and hasn't gone back to bed."
+    return f"No movement for {span}", f"{name} has been still since {at}. It may be worth checking on them."
+
+
+def _raise_notice(kind, since):
+    nid = db.add_notice(kind, since)
+    title, text = notice_words(kind, since, settings.at())
+    users.audit(None, "System", title, text)
+    log.info("wellbeing notice: %s. %s", title, text)
+    socketio.emit("notice", {"id": nid, "kind": kind, "since": since, "title": title, "text": text},
+                  to=room("place", settings.at()))
+    return nid
+
+
+def _end_notice(nid, how):
+    db.end_notice(nid, how)
+    socketio.emit("notice", {"id": nid, "ended": True}, to=room("place", settings.at()))
+
+
+wellbeing = Wellbeing(lambda: settings.get(), _raise_notice, _end_notice)
+notices_cache = {"value": [], "t": 0}
+
+
+def check_wellbeing():
+    t = health["thermal"]
+    feats = t["features"] if _fresh(t["last"], time.time()) else None
+    snap = tracker.snapshot()
+    wellbeing.tick(time.time(), snap["label"], bool(snap["evidence"].get("phone_moving")),
+                   bool(feats and feats.get("present")), detector.posture, detector.zone)
+    if time.time() - notices_cache["t"] > 5 or wellbeing.open.keys() != {n["kind"] for n in notices_cache["value"]}:
+        notices_cache["value"], notices_cache["t"] = db.open_notices(settings.at()), time.time()
+
 health = {
     "thermal": {"times": deque(maxlen=40), "last": None, "error": None, "info": None,
                 "features": None, "cam": None},
-    "acc": {"counts": deque(), "last": None, "gravity": None, "problem": None},
+    "acc": {"counts": deque(), "last": None, "gravity": None, "problem": None, "moved": None},
     "gyr": {"counts": deque(), "last": None},
     "crashes": {},
 }
 
 
-# ------------------------------------------------------------------ threads
 def keep_alive(fn):
-    """Runs a loop forever. If it crashes, log why and start it again a second later,
-    instead of the thread dying silently and the dashboard freezing."""
+    """Runs a loop forever."""
     def runner():
         while True:
             try:
@@ -177,35 +298,44 @@ def thermal_loop():
             log.info("thermal source: %s", src)
         except Exception as e:                       # webcam busy, camera unplugged...
             h["cam"], h["error"] = None, str(e)
-            h["info"] = {"source": src, "label": THERMAL_CHOICES.get(src, src), "simulated": src != "mlx90640"}
+            h["info"] = {"source": src, "label": THERMAL_CHOICES.get(src, src)}
             switch_event.wait(10)                    # retry in 10 s, or straight away on a switch
             switch_event.clear()
             continue
-        fails = 0
+        fails = n = 0
         while fails < 40 and wanted_source() == src:
             ts, frame = cam.read()
             if frame is None:
                 fails += 1
                 time.sleep(0.05)
                 continue
-            fails = 0
-            feats = thermal_features.extract(frame)
-            detector.set_posture(feats["posture"])
+            fails, n = 0, n + 1
+            model = to_model_grid(frame)
+            feats = thermal_features.extract(model, settings.get().get("rest_zones"))
+            detector.set_posture(feats["posture"], feats["zone"])
             tracker.add_thermal(feats)
             recorder.add_thermal(ts, frame)
             clips.add_thermal(ts, frame)
-            live.add_thermal(ts, frame)
+            live.add_thermal(ts, model)
             h["times"].append(ts)
             h["last"], h["features"] = ts, feats
             h["info"] = cam.info()
-            socketio.emit("thermal", to="staff", data={"t": ts, "frame": np.round(frame, 1).ravel().tolist(),
+            socketio.emit("thermal", to=room("live", settings.at()), data={"t": ts, "frame": np.round(frame, 1).ravel().tolist(),
+                                      "rows": int(frame.shape[0]), "cols": int(frame.shape[1]),
                                       "min": round(float(frame.min()), 1),
                                       "max": round(float(frame.max()), 1), "features": feats,
-                                      "trail": tracker.snapshot()["trail"]})
+                                      "trail": tracker.snapshot()["trail"],
+                                      "room": room_shades(cam) if n % config.THERMAL_HZ == 1 else None})
         close_thermal(cam)
         h["cam"] = None
         if wanted_source() == src:
             h["error"] = "Thermal source stopped sending frames, reconnecting"
+
+
+def room_shades(cam):
+    """The room picture for the screen, once a second: it barely changes, and the frames stay small."""
+    v = getattr(cam, "room_view", None)
+    return None if v is None else base64.b64encode(np.clip(v, 0, 255).astype(np.uint8).tobytes()).decode()
 
 
 def _downsample(n):
@@ -234,6 +364,8 @@ def imu_loop():
             a["counts"].append((now, len(ts)))
             mag = float(np.median(np.linalg.norm(vals, axis=1)))
             a["gravity"] = True if mag > 7 else False if mag < 2 else a["gravity"]
+            if len(dyn) and float(np.max(np.abs(dyn))) > SHAKE_MS2:    # the setup's "give it a gentle shake"
+                a["moved"] = now
             k = _downsample(len(ts))
             msg["acc"] = {"t": ts[::k].tolist(), "xyz": np.round(vals[::k], 3).tolist(),
                           "dyn": np.round(dyn[::k], 3).tolist()}
@@ -249,7 +381,7 @@ def imu_loop():
             msg["gyr"] = {"t": ts[::k].tolist(), "xyz": np.round(vals[::k], 3).tolist(),
                           "mag": np.round(np.linalg.norm(vals[::k], axis=1), 3).tolist()}
         if msg:
-            socketio.emit("imu", msg, to="staff")
+            socketio.emit("imu", msg, to=room("live", settings.at()))
         time.sleep(0.1)
 
 
@@ -263,7 +395,10 @@ def _fresh(last, now):
     return last is not None and now - last < config.STALE_AFTER_SEC
 
 
-def status_payload():
+def status_payload(home=None):
+    """The once-a-second status for one place."""
+    if home != settings.at():
+        return _unplugged_payload(home)
     now = time.time()
     t, a, g = health["thermal"], health["acc"], health["gyr"]
     thermal_ok, acc_ok = _fresh(t["last"], now), _fresh(a["last"], now)
@@ -279,13 +414,15 @@ def status_payload():
     return {
         "now": now,
         "uptime": now - STARTED,
-        "settings": settings.get(),
+        "settings": public_settings(home),
+        "hub": HUB_ID,
+        "connected": True,
         "coverage": coverage,
         "alert": detector.snapshot(),
         "activity": tracker.snapshot(),
         "recording": recorder.status(),
-        "today": db.today_summary(),
-        "recent": _with_clip(db.list_events("all", limit=5)),
+        "today": db.today_summary(home),
+        "recent": _with_clip(db.list_events("all", limit=5, home=home)),
         "sensors": {
             "thermal": {"ok": thermal_ok, "last": t["last"], "error": t["error"], "source": wanted_source(),
                         "choices": THERMAL_CHOICES,
@@ -295,19 +432,43 @@ def status_payload():
                     "problem": a["problem"]},
             "gyr": {"ok": _fresh(g["last"], now), "last": g["last"], "rate": _rate(g["counts"], now)},
         },
-        "care": care_cache["value"],
+        "care": care_cache["value"] if home is None else users.care_summary(home),
+        "fall_news": fall_news(home),
+        "notices": notices_cache["value"],
         "detector": (f"AI model ({live.pred.name})" if ai_active() else "Rule-based (impact + stillness + posture)"),
         "ai": ai_snapshot(),
         "crashes": health["crashes"],
-        "model_ready": (config.MODEL_DIR / "model.tflite").exists(),
+        "model_ready": live.ready,
+        "voice": voice_status(),
     }
 
 
-# ------------------------------------------------------------------ the trained model, live
+IDLE_ALERT = {"state": "idle", "is_test": False, "peak": None, "started": None, "after_fall": None, "activity": "away",
+              "posture": None, "last_moved": None, "trigger": None, "confidence": None, "view": "out", "zone": None,
+              "long_lie": False, "lying_for": 0.0, "lying_limit": 0}
+OFF = {"ok": False, "last": None}
+
+
+def _unplugged_payload(home):
+    """A home whose kit isn't sending anything to this hub: its own events and family, nothing live."""
+    now = time.time()
+    at = homes.get(settings.at()) if home is None else None    # the care centre is told where its sensors went
+    return {"now": now, "uptime": now - STARTED, "settings": public_settings(home), "hub": HUB_ID, "connected": False,
+            "sensors_at_kit": at["kit_id"] if at else None,
+            "coverage": "none", "alert": dict(IDLE_ALERT), "activity": {"label": "away", "for": 0, "trail": [], "evidence": {}},
+            "recording": {"active": False}, "today": db.today_summary(home),
+            "recent": _with_clip(db.list_events("all", limit=5, home=home)),
+            "sensors": {"thermal": {**OFF, "error": None, "source": None, "choices": {}, "fps": 0, "info": None, "features": None},
+                        "acc": {**OFF, "rate": 0, "gravity": None, "url": "", "mock": False, "problem": None},
+                        "gyr": {**OFF, "rate": 0}},
+            "care": users.care_summary(home), "fall_news": fall_news(home), "notices": db.open_notices(home),
+            "detector": "", "ai": None,
+            "crashes": {}, "model_ready": False, "voice": None}
+
+
 live = model_runtime.LiveModel()
 ai_state = {"armed": True}
 
-# activity names the model knows -> the five bands on the Today timeline
 TIMELINE_BAND = {"walking": "walking", "running": "walking", "standing": "standing", "stumble_recover": "standing",
                  "jump": "standing", "sit_quickly": "sitting", "sit_on_floor": "sitting", "kneel": "bending",
                  "bend_pick_up": "bending", "lie_down_deliberate": "lying", "fall_forward": "lying",
@@ -345,24 +506,23 @@ detector.model_threshold = lambda: settings.get().get("ai_threshold", 0.6)
 
 
 def model_loop():
-    """Loads the active model, then predicts every half second and starts a fall check when it's
-    confident for two predictions in a row (about a second). After an alert it waits until the
-    fall probability drops again before it can start another one, so one fall = one alert."""
+    """Loads the active model, then predicts every half second and starts a fall check when it's confident for two predictions in a row (about a second)."""
     if not live.ready and not live.loading:
         live.load()
         if live.error:
             log.warning("model: %s", live.error)
     while True:
         detector.rules_enabled = not ai_active()
+        if detector.countdown_over():
+            detector.tick()
         if live.step() and ai_active():
             thr = settings.get().get("ai_threshold", 0.6)
             recent = live.recent_fall(2)
             if min(recent, default=0) < thr * 0.5:
                 ai_state["armed"] = True
             confident = ai_state["armed"] and len(recent) == 2 and min(recent) >= thr
-            if confident and detector.state == "idle" and not recorder.active and tracker.snapshot()["label"] != "away":
-                # second opinion: the model alone can't raise an alarm. The phone must have felt a real jolt
-                # recently, or the thermal view must show the person low or on the floor.
+            seen = detector.visible(4.0) and not detector.resting()
+            if confident and detector.state == "idle" and not recorder.active and seen:
                 ev = detector.evidence()
                 ai_state["blocked"] = None
                 standing = detector.upright_share(1.0) >= 0.9      # the camera clearly sees them on their feet
@@ -380,9 +540,22 @@ care_cache = {"value": None, "t": 0}
 
 
 def refresh_care(force=False):
-    """Who's on duty, last check-in, open requests. Re-read every 5 s, or straight after a change."""
+    """Who's on duty, last check-in, open requests."""
     if force or time.time() - care_cache["t"] > 5:
         care_cache["value"], care_cache["t"] = users.care_summary(), time.time()
+
+
+def fall_news(home=None):
+    """A fall a caregiver confirmed as real in the last 12 hours: the care centre family's urgent alert."""
+    if home is not None or settings.value.get("care_mode") == "home":
+        return None
+    e = db.last_real_fall(home)
+    if not e:
+        return None
+    by = e["outcome_by"] or e["responder"] or ""
+    phone = next((c["phone"] for c in users.contacts("caregiver") if c["name"] == by), "")
+    return {"id": e["id"], "ts": e["ts"], "outcome_ts": e["outcome_ts"], "by": by, "phone": phone,
+            "test": e["detector"] == "test"}
 
 
 def family_payload(p):
@@ -392,14 +565,46 @@ def family_payload(p):
     out["sensors"] = {k: {"ok": v["ok"], "last": v.get("last")} for k, v in sensors.items()}
     out["sensors"]["thermal"]["info"] = None
     out["sensors"]["thermal"]["source"] = sensors["thermal"]["source"]
+    out["sensors"]["acc"]["mock"] = bool(sensors["acc"].get("mock"))
     out.pop("crashes", None)
     return out
 
 
-def broadcast_status():
-    p = status_payload()
-    socketio.emit("status", p, to="staff")
-    socketio.emit("status", family_payload(p), to="family")
+def _send_status(home, p):
+    socketio.emit("status", p, to=room("full", home))
+    socketio.emit("status", family_payload(p), to=room("summary", home))
+
+
+def broadcast_status(others=False):
+    """The live place every second; with others=True, the homes whose kit isn't here too (their events, people)."""
+    at = settings.at()
+    p = status_payload(at)
+    _send_status(at, p)
+    if others:
+        for home in [None, *(h["id"] for h in homes.all_homes() if h["claimed"])]:
+            if home != at:
+                _send_status(home, status_payload(home))
+    return p
+
+
+GAPS = {"none": ("Monitoring stopped", "Nothing from either sensor"),
+        "thermal_only": ("Motion sensor offline", "Falls out of the thermal sensor's view can't be felt"),
+        "motion_only": ("Thermal sensor offline", "Posture can't be checked")}
+gap = {"kind": None, "since": None, "logged": False}
+
+
+def watch_coverage(coverage):
+    """Notes in the activity log when monitoring has been down (fully or partly) for a minute, and when it's back: a care centre has to be able to show when nobody was being watched."""
+    kind, now = (None if coverage == "full" else coverage), time.time()
+    if kind != gap["kind"]:
+        if gap["logged"]:
+            users.audit(None, "System", "Monitoring back" if kind is None else "Monitoring changed",
+                        f"{GAPS[gap['kind']][0]} for {max(1, round((now - gap['since']) / 60))} min")
+        gap.update(kind=kind, since=now, logged=False)
+    elif kind and not gap["logged"] and now - gap["since"] >= 60:
+        users.audit(None, "System", *GAPS[kind])
+        log.warning("%s: %s", *GAPS[kind])
+        gap["logged"] = True
 
 
 minute_states = {"minute": None, "counts": {}}
@@ -417,41 +622,146 @@ def _note_activity(label):
     ms["counts"][label] = ms["counts"].get(label, 0) + 1
 
 
+RECORD_PAGE_SEC = 8       # fall alerts stay paused this long after the Record page was last open
+record_page = {"t": 0.0}
+
+
 def status_loop():
     n = 0
     while True:
-        detector.paused = recorder.active
+        detector.paused = recorder.active or time.time() - record_page["t"] < RECORD_PAGE_SEC
         tracker.tick()
         _note_activity(timeline_label())
         detector.tick()
         detector.check_escalation()
+        follow_voice()
         clips.tick()
         refresh_care()
-        broadcast_status()
+        check_wellbeing()
+        watch_coverage(broadcast_status(others=n % 3 == 0)["coverage"])
         n += 1
         if n % 30 == 0:
             detector.flush_activity()
         time.sleep(1)
 
 
-# ------------------------------------------------------------------ pages + sign-in
-STAFF = users.STAFF
-ADMIN = ("admin",)
+auth.get_mode = lambda: settings.value.get("care_mode", "centre")
 
 
-@app.route("/")
+def _mode(u=None):
+    """How this account uses Kinemera: at home (a home with its own kit, or a home hub), or in the care centre."""
+    return "home" if place(u) is not None else settings.value.get("care_mode", "centre")
+
+
+@app.get("/")
+def landing():
+    """Public front page."""
+    u = current_user()
+    return render_template("landing.html", me=u if u and not u["must_change"] else None, new=users.count() == 0)
+
+
+@app.get("/app")
 @page
 def index():
-    return render_template("index.html", me=current_user())
+    u = current_user()
+    return render_template("index.html", me=u, mode=_mode(u), countdowns=config.COUNTDOWN_CHOICES, dev=config.DEV)
 
 
 @app.get("/login")
 def login_page():
     u = current_user()
     if u and not u["must_change"]:
-        return redirect("/")
-    return render_template("login.html", setup=users.count() == 0,
-                           change=bool(u and u["must_change"]), me=u)
+        return redirect("/app")
+    if users.count() == 0:
+        return redirect("/start")
+    return render_template("login.html", screen="change" if u else "login", me=u)
+
+
+@app.get("/forgot")
+def forgot_page():
+    return render_template("login.html", screen="forgot", me=None)
+
+
+@app.get("/reset/<token>")
+def reset_page(token):
+    row, problem = users.find_reset(token)
+    return render_template("login.html", screen="reset", me=None, problem=problem, token=token if row else "",
+                           who=row["name"].split()[0] if row else "")
+
+
+@app.post("/api/forgot")
+def api_forgot():
+    """Forgot your password: a reset link to the account's email."""
+    if _guess_blocked(_reset_asks):
+        return jsonify({"error": "Too many tries. Wait 10 minutes and try again."}), 429
+    _guess_failed(_reset_asks)                        # every request counts (its own count, apart from wrong codes)
+    who = str(_body().get("who", "")).strip()
+    if not who:
+        return jsonify({"errors": {"who": "Enter your username or email."}}), 400
+    row = users.by_email(who) if "@" in who else users.by_username(who)
+    if row is not None and row["active"] and row["email"]:
+        link = f"{_join_base()}/reset/{users.make_reset(row['id'])}"
+        text = (f"Hi {row['name'].split()[0]},\n\nSomeone asked to reset the password for your Kinemera account "
+                f"({row['username']}). To choose a new one, open this link within {users.RESET_MINUTES} minutes:\n\n"
+                f"{link}\n\nIf it wasn't you, ignore this email. Your password stays the same.\n\nKinemera")
+        try:
+            how = mailer.send(row["email"], "Reset your Kinemera password", text)
+        except OSError as e:
+            log.error("reset email to %s failed: %s", row["email"], e)
+            return jsonify({"error": "The email couldn't be sent right now. Try again in a minute."}), 503
+        if how == "outbox":                            # no mail server set up: whoever runs the hub passes it on
+            print(f"[{time.strftime('%H:%M:%S')}] Password reset for {row['username']} ({row['email']}): {link}")
+        log.info("password reset link for %s (%s)", row["username"], how)
+        users.audit(row["id"], row["name"], "Asked for a password reset", row["email"])
+    return jsonify({"ok": True})
+
+
+@app.post("/api/reset")
+def api_reset():
+    b = _body()
+    row, problem = users.find_reset(b.get("token"))
+    if problem:
+        return jsonify({"error": problem}), 400
+    new = str(b.get("new", ""))
+    problem = users.check_password_rules(new)
+    if problem:
+        return jsonify({"errors": {"new": problem}}), 400
+    uid = users.use_reset(b.get("token"), new)
+    if uid is None:
+        return jsonify({"error": "This link has already been used. Ask for a new one if you need to."}), 400
+    sign_out_live(uid)
+    users.audit(uid, row["name"], "Reset their password", "with an email link")
+    return jsonify({"ok": True})
+
+
+@app.get("/start")
+def start_page():
+    """New hub only: sign up for home use (or, for installers, set up a care centre)."""
+    code = request.args.get("code", "")
+    if users.count() > 0:          # set up already: only a home kit nobody has signed up with yet starts here
+        h = homes.by_code(code)
+        if not h or h["claimed"]:
+            return redirect("/signup")
+        return render_template("login.html", screen="start", centre=False, me=None, code=kit.show(kit.clean(code)))
+    return render_template("login.html", screen="start", centre=request.args.get("for") == "centre", me=None,
+                           code=kit.show(kit.clean(code)) if code else "")
+
+
+@app.get("/signup")
+def signup_page():
+    """Sign up on a hub that's already set up."""
+    if users.count() == 0:
+        return redirect("/start")
+    s = settings.value
+    return render_template("login.html", screen="signup", me=current_user(), mode=s.get("care_mode", "centre"),
+                           place=s.get("place_name") or "")
+
+
+@app.get("/api/hub")
+def api_hub():
+    """Public: which hub this is and whether it's set up, so other hubs nearby can send people to it."""
+    claimed = users.count() > 0
+    return jsonify({"kit_id": HUB_ID, "claimed": claimed, "mode": _mode() if claimed else None})
 
 
 def _body():
@@ -468,7 +778,9 @@ def api_login():
     b = _body()
     row, problem = users.verify(str(b.get("username", "")), str(b.get("password", "")))
     if problem:
-        return jsonify({"error": problem}), 401
+        held = users.by_username(str(b.get("username", "")))
+        wait = held["locked_until"] - time.time() if held and held["locked_until"] else 0
+        return jsonify({"error": problem, "wait": round(wait) if wait > 0 else None}), 401
     auth.sign_in(row, remember=bool(b.get("remember")))
     users.audit(row["id"], row["name"], "Signed in", _device(request.headers.get("User-Agent", "")))
     return jsonify({"ok": True, "must_change": bool(row["must_change"])})
@@ -483,19 +795,256 @@ def _device(ua):
     return f"{browser} on {system}" if system else browser
 
 
+def _setup_code_problem(code):
+    """None when it's this hub's setup code, else a sentence saying what to do."""
+    c = kit.clean(code)
+    if kit.looks_like_invite(c) and len(c) == users.CODE_LEN:
+        return "That's an invite code. Invites are for joining a Kinemera that's already set up: go back and choose Join with an invite."
+    if len(c) != kit.CODE_DIGITS or not c.isdigit():
+        return "The setup code is 8 numbers, like 1234-5678. It's on the label under the hub, and on the card in the box."
+    if not kit.matches(c):
+        return "That isn't this hub's setup code. Check the label under the hub, or the card in the box."
+    return None
+
+
+def _home_code_problem(code):
+    """(home, None) for a home kit's setup code nobody has used yet, else (None, a sentence saying what to do)."""
+    h = homes.by_code(code)
+    if h is None:
+        c = kit.clean(code)
+        if kit.looks_like_invite(c) and len(c) == users.CODE_LEN:
+            return None, "That's an invite code. Go back and choose I have an invite."
+        if len(c) != kit.CODE_DIGITS or not c.isdigit():
+            return None, "The setup code is 8 numbers, like 1234-5678. It's on the label under the hub, and on the card in the box."
+        return None, "That setup code isn't one of ours. Check the label under your hub, or the card in the box."
+    if h["claimed"]:
+        main = _home_owner(h["id"])
+        return None, (f"This kit is already set up{' by ' + main if main else ''}. Ask them to invite you from the People page.")
+    return h, None
+
+
+def _home_owner(home):
+    main = next((u for u in users.list_users(home) if u["is_primary"] and u["active"]), None)
+    return main["name"].split()[0] if main else ""
+
+
+@app.post("/api/setup/check")
+def api_setup_check():
+    """Step one of signing up on a new hub: is this the setup code on its label?"""
+    if _guess_blocked():
+        return jsonify({"error": "Too many wrong codes. Wait 10 minutes and try again."}), 429
+    if users.count() > 0:
+        if kit.matches(_body().get("setup_code", "")):
+            return jsonify({"error": "This Kinemera is already set up. Sign in instead."}), 400
+        h, problem = _home_code_problem(_body().get("setup_code", ""))
+        if problem:
+            _guess_failed()
+            return jsonify({"error": problem}), 403
+        return jsonify({"ok": True, "kit_id": h["kit_id"]})
+    problem = _setup_code_problem(_body().get("setup_code", ""))
+    if problem:
+        _guess_failed()
+        return jsonify({"error": problem}), 403
+    return jsonify({"ok": True, "kit_id": HUB_ID})
+
+
 @app.post("/api/setup")
 def api_setup():
-    """First run only: create the admin account."""
+    """New hub only, with the setup code from its label."""
+    if _guess_blocked():
+        return jsonify({"error": "Too many wrong codes. Wait 10 minutes and try again."}), 429
     if users.count() > 0:
-        return jsonify({"error": "The admin account already exists. Sign in instead."}), 400
+        return _setup_home_kit(_body())
     b = _body()
+    problem = _setup_code_problem(b.get("setup_code", ""))
+    if problem:
+        _guess_failed()
+        return jsonify({"error": problem, "code": True}), 403
+    errors = _check_account(b, need_password=True)
+    mode = b.get("care_mode")
+    if mode not in ("centre", "home"):
+        errors["care_mode"] = "Choose home or care centre."
+    person = str(b.get("person_name", "")).strip()[:40]
+    room = str(b.get("room_name", "")).strip()[:40]
+    place = str(b.get("place_name", "")).strip()[:60] if mode == "centre" else ""
+    if not person:
+        errors["person_name"] = "Enter their name, or what you call them."
+    if not room:
+        errors["room_name"] = "Enter the room."
+    if errors:
+        return jsonify({"errors": errors}), 400
+    settings.save({"care_mode": mode, "person_name": person, "room_name": room, "place_name": place})
+    home = mode == "home"
+    uid = users.create(b["username"], b["name"], "family" if home else "admin", b["password"],
+                       phone=str(b.get("phone", ""))[:24] if home else "",
+                       relationship=str(b.get("relationship", ""))[:30] if home else "", is_primary=home,
+                       email=b["email"])
+    users.touch_login(uid)
+    row = users.get(uid)
+    auth.sign_in(row)
+    users.audit(uid, row["name"], "Signed up for home use" if home else "Set up the care centre",
+                f"{person}, {room}, hub {HUB_ID}")
+    kit.announce(config.DASHBOARD_PORT, True, mode)
+    return jsonify({"ok": True})
+
+
+def _setup_home_kit(b):
+    """A family signs up with a home kit's setup code: they become that home's main account."""
+    if kit.matches(b.get("setup_code", "")):
+        return jsonify({"error": "This Kinemera is already set up. Sign in instead."}), 400
+    h, problem = _home_code_problem(b.get("setup_code", ""))
+    if problem:
+        _guess_failed()
+        return jsonify({"error": problem, "code": True}), 403
+    errors = _check_account(b, need_password=True)
+    person, room_ = str(b.get("person_name", "")).strip()[:40], str(b.get("room_name", "")).strip()[:40]
+    if not person:
+        errors["person_name"] = "Enter their name, or what you call them."
+    if not room_:
+        errors["room_name"] = "Enter the room."
+    if errors:
+        return jsonify({"errors": errors}), 400
+    if not homes.claim(h["id"], {"person_name": person, "room_name": room_}):
+        return jsonify({"error": "This kit was just set up by someone else. Ask them to invite you."}), 409
+    settings.homes.pop(h["id"], None)
+    uid = users.create(b["username"], b["name"], "family", b["password"], phone=str(b.get("phone", ""))[:24],
+                       relationship=str(b.get("relationship", ""))[:30], is_primary=True, home=h["id"], email=b["email"])
+    users.touch_login(uid)
+    row = users.get(uid)
+    auth.sign_in(row)
+    users.audit(uid, row["name"], "Signed up for home use", f"{person}, {room_}, kit {h['kit_id']}")
+    socketio.emit("homes", {"signed_up": h["kit_id"]}, to=room("managers", None))
+    return jsonify({"ok": True})
+
+
+_code_fails = {}                       # ip -> recent wrong invite or setup codes, so codes can't be guessed by trying many
+_reset_asks = {}                       # ip -> recent "forgot your password" requests, so they can't be used to spam anyone
+CODE_TRIES, CODE_WINDOW = 10, 600
+
+
+def _guess_blocked(tries=_code_fails):
+    ip = request.remote_addr or "?"
+    now = time.time()
+    recent = [t for t in tries.get(ip, []) if now - t < CODE_WINDOW]
+    tries[ip] = recent
+    return len(recent) >= CODE_TRIES
+
+
+def _guess_failed(tries=_code_fails):
+    tries.setdefault(request.remote_addr or "?", []).append(time.time())
+
+
+def _owner():
+    """Who this hub belongs to, in words for someone holding its label: the main account's first name at home, the centre's name in a care centre."""
+    if _mode() == "home":
+        main = next((u for u in users.list_users() if u["is_primary"] and u["active"]), None)
+        return main["name"].split()[0] if main else ""
+    return settings.value.get("place_name") or ""
+
+
+@app.post("/api/kit/find")
+def api_kit_find():
+    """Sign up > "I have my own Kinemera kit"."""
+    if _guess_blocked():
+        return jsonify({"error": "Too many wrong codes. Wait 10 minutes and try again."}), 429
+    code = kit.clean(_body().get("setup_code", ""))
+    h = homes.by_code(code)
+    if h:                         # a home kit the care centre added: sign up here, or ask the family for an invite
+        return jsonify({"here": h["claimed"], "kit_id": h["kit_id"], "claimed": h["claimed"], "mode": "home",
+                        "owner": _home_owner(h["id"]), "url": None if h["claimed"] else f"/start?code={code}"})
+    if len(code) != kit.CODE_DIGITS or not code.isdigit():
+        return jsonify({"error": "The setup code is 8 numbers, like 1234-5678. It's on the label under your hub, "
+                                 "and on the card in the box."}), 400
+    if kit.matches(code):
+        return jsonify({"here": True, "kit_id": HUB_ID, "claimed": users.count() > 0, "mode": _mode(), "owner": _owner()})
+    found = kit.find(code)
+    if not found:
+        _guess_failed()
+        return jsonify({"error": "No Kinemera hub with that setup code is switched on near you. Check the code, and "
+                                 "that your hub is plugged in and on the same Wi-Fi as this phone."}), 404
+    if not found["answering"]:
+        return jsonify({"error": f"That's the setup code for hub {found['kit_id']}, but it isn't answering. Check it's "
+                                 "plugged in and switched on, then try again."}), 404
+    host = urlsplit(request.host_url).hostname or "127.0.0.1"
+    base = f"{request.scheme}://{f'[{host}]' if ':' in host else host}:{found['port']}"
+    return jsonify({"here": False, "kit_id": found["kit_id"], "claimed": found["claimed"], "mode": found["mode"],
+                    "url": base + ("/join" if found["claimed"] else f"/start?code={code}")})
+
+
+def _not_an_invite(code, problem):
+    """Someone typed the hub's setup code where an invite goes: say what it is, instead of 'no such invite'."""
+    c = kit.clean(code)
+    if c.isdigit() and len(c) == kit.CODE_DIGITS:
+        return ("That's a setup code, from the label under a Kinemera hub. It's for signing up with your own kit: "
+                "go back to Sign up and choose I have my own Kinemera kit.")
+    return problem
+
+
+ROLE_NAMES = {"admin": "admin", "caregiver": "caregiver", "family": "family member"}
+
+
+def _invite_for_page(inv):
+    """What the join page shows about an invite."""
+    s = settings.of(inv.get("home_id"))
+    mode = s.get("care_mode", "centre")
+    return {"code": inv["code_shown"], "role": inv["role"], "role_name": ROLE_NAMES[inv["role"]],
+            "name": inv["name"], "relationship": inv["relationship"], "from": inv["created_name"],
+            "person": s.get("person_name") or "", "room": s.get("room_name", ""), "place": s.get("place_name", ""),
+            "mode": mode, "expires_ts": inv["expires_ts"]}
+
+
+@app.get("/join")
+@app.get("/join/<code>")
+def join_page(code=""):
+    if users.count() == 0:
+        return redirect("/start")
+    if code and _guess_blocked():
+        inv, problem = None, "Too many wrong codes. Wait 10 minutes and try again."
+    else:
+        inv, problem = (users.find_invite(code) if code else (None, None))
+        if problem:
+            _guess_failed()
+            problem = _not_an_invite(code, problem)
+    u = current_user()
+    return render_template("login.html", screen="join", code=users.show_code(users.clean_code(code)) if code else "",
+                           invite=_invite_for_page(inv) if inv else None, problem=problem, me=u)
+
+
+@app.post("/api/join/check")
+def api_join_check():
+    if _guess_blocked():
+        return jsonify({"error": "Too many wrong codes. Wait 10 minutes and try again."}), 429
+    code = _body().get("code", "")
+    inv, problem = users.find_invite(code)
+    if problem:
+        _guess_failed()
+        return jsonify({"error": _not_an_invite(code, problem)}), 400
+    return jsonify(_invite_for_page(inv))
+
+
+@app.post("/api/join")
+def api_join():
+    if _guess_blocked():
+        return jsonify({"error": "Too many wrong codes. Wait 10 minutes and try again."}), 429
+    b = _body()
+    inv, problem = users.find_invite(b.get("code", ""))
+    if problem:
+        _guess_failed()
+        return jsonify({"error": problem}), 400
     errors = _check_account(b, need_password=True)
     if errors:
         return jsonify({"errors": errors}), 400
-    uid = users.create(b["username"], b["name"], "admin", b["password"])
+    uid, problem = users.join(b["code"], b["username"], b["name"], b["password"], str(b.get("phone", ""))[:24],
+                              str(b.get("relationship", "")), b["email"])
+    if problem:
+        return jsonify({"error": problem}), 400
     row = users.get(uid)
-    auth.sign_in(row, remember=True)
-    users.audit(uid, row["name"], "Created the admin account")
+    auth.sign_in(row)
+    users.audit(uid, row["name"], "Joined with an invite", f"{ROLE_NAMES[row['role']]}, invited by {inv['created_name']}")
+    refresh_care(force=True)
+    socketio.emit("people", {"joined": row["name"]}, to=room("managers", row["home_id"]))
+    if row["home_id"] is not None:
+        socketio.emit("homes", {"joined": row["name"]}, to=room("managers", None))
     return jsonify({"ok": True})
 
 
@@ -521,7 +1070,9 @@ def _check_account(b, need_password=False):
     if "username" in b or need_password:
         un = str(b.get("username", "")).strip().lower()
         b["username"] = un
-        if not 3 <= len(un) <= 24 or not set(un) <= USERNAME_OK:
+        if not un:
+            errors["username"] = "Choose a username."
+        elif not 3 <= len(un) <= 24 or not set(un) <= USERNAME_OK:
             errors["username"] = "3 to 24 characters: letters, numbers, dots, dashes."
         elif users.by_username(un):
             errors["username"] = "That username is taken."
@@ -531,10 +1082,14 @@ def _check_account(b, need_password=False):
             errors["password"] = problem
     if "phone" in b and len(str(b.get("phone", ""))) > 24:
         errors["phone"] = "That doesn't look like a phone number."
+    if "email" in b or need_password:              # signing up or joining: it's how they get back in
+        b["email"] = str(b.get("email", "")).strip()
+        problem = users.email_problem(b["email"], b.get("_id"), required=need_password)
+        if problem:
+            errors["email"] = problem
     return errors
 
 
-# ------------------------------------------------------------------ my account
 @app.get("/api/me")
 @allow()
 @temp_ok
@@ -548,11 +1103,12 @@ def api_me_save():
     b = _body()
     u = current_user()
     b.setdefault("name", u["name"])
-    errors = _check_account({"name": b["name"], "phone": b.get("phone", "")})
+    check = {"name": b["name"], "phone": b.get("phone", ""), "email": b.get("email", u["email"]), "_id": u["id"]}
+    errors = _check_account(check)
     if errors:
         return jsonify({"errors": errors}), 400
     users.update(u["id"], name=str(b["name"]).strip(), phone=str(b.get("phone", u["phone"])).strip(),
-                 relationship=str(b.get("relationship", u["relationship"])).strip()[:30])
+                 relationship=str(b.get("relationship", u["relationship"])).strip()[:30], email=check["email"])
     users.audit(u["id"], b["name"], "Updated their details")
     refresh_care(force=True)
     return jsonify(users.public(users.get(u["id"])))
@@ -575,12 +1131,13 @@ def api_me_password():
         return jsonify({"errors": {"new": problem}}), 400
     users.set_password(u["id"], new)
     auth.refresh_session(users.get(u["id"]))
+    sign_out_live(u["id"])                        # other devices are signed out; this one reconnects with the new password
     users.audit(u["id"], u["name"], "Changed their password")
     return jsonify({"ok": True})
 
 
 @app.post("/api/me/duty")
-@allow("caregiver")
+@allow("duty")
 def api_me_duty():
     u = current_user()
     on = bool(_body().get("on_duty"))
@@ -591,83 +1148,418 @@ def api_me_duty():
     return jsonify(users.public(users.get(u["id"])))
 
 
-# ------------------------------------------------------------------ people (admin)
+def _roles_here(u=None):
+    """Roles that exist in this account's place: at home everyone is family."""
+    return ("family",) if _mode(u) == "home" else users.ROLES
+
+
+def _hub_admin(u):
+    """The care centre's admin: also looks after the homes with their own kit."""
+    return bool(u) and u["role"] == "admin" and place(u) is None and settings.value.get("care_mode") != "home"
+
+
+def _manages(u, row):
+    """May this account change that one?"""
+    return row is not None and (row["home_id"] == place(u) or (_hub_admin(u) and row["home_id"] is not None))
+
+
 @app.get("/api/users")
-@allow(*ADMIN)
+@allow("manage_users")
 def api_users():
-    return jsonify(users.list_users())
+    return jsonify(users.list_users(place(current_user())))
 
 
 @app.post("/api/users")
-@allow(*ADMIN)
+@allow("manage_users")
 def api_users_add():
     b = _body()
+    me = current_user()
     errors = _check_account(b)
-    if b.get("role") not in users.ROLES:
+    if b.get("role") not in _roles_here(me):
         errors["role"] = "Choose a role."
     if errors:
         return jsonify({"errors": errors}), 400
     pw = users.temp_password()
     uid = users.create(b["username"], b["name"], b["role"], pw, str(b.get("phone", "")),
-                       str(b.get("relationship", ""))[:30], must_change=True)
+                       str(b.get("relationship", ""))[:30], must_change=True, home=place(me), email=b.get("email", ""))
     me_id, me_name = _who()
-    users.audit(me_id, me_name, "Added an account", f"{b['name']} ({b['role']})")
+    users.audit(me_id, me_name, "Added an account", f"{b['name']} ({ROLE_NAMES[b['role']]})")
     refresh_care(force=True)
     return jsonify({"user": users.public(users.get(uid)), "temp_password": pw})
 
 
 @app.patch("/api/users/<int:uid>")
-@allow(*ADMIN)
+@allow("manage_users")
 def api_users_edit(uid):
     row = users.get(uid)
-    if not row:
-        return jsonify({"error": "No such account."}), 404
-    b = {k: v for k, v in _body().items() if k in ("name", "role", "phone", "relationship", "active")}
     me = current_user()
-    errors = _check_account({"name": b.get("name", row["name"]), "phone": b.get("phone", row["phone"])})
-    if "role" in b and b["role"] not in users.ROLES:
+    if not _manages(me, row):
+        return jsonify({"error": "No such account."}), 404
+    b = {k: v for k, v in _body().items() if k in ("name", "role", "phone", "relationship", "active", "email")}
+    check = {"name": b.get("name", row["name"]), "phone": b.get("phone", row["phone"]), "_id": uid}
+    if "email" in b:
+        check["email"] = b["email"]
+    errors = _check_account(check)
+    if "email" in b:
+        b["email"] = check["email"]
+    if "role" in b and b["role"] not in (("family",) if row["home_id"] is not None else _roles_here(me)):
         errors["role"] = "Choose a role."
-    losing_admin = row["role"] == "admin" and row["active"] and (
-        ("role" in b and b["role"] != "admin") or ("active" in b and not b["active"]))
-    if losing_admin and users.active_admins() <= 1:
-        errors["role"] = "Keep at least one admin, or nobody can manage accounts."
+    manager = row["active"] and (row["role"] == "admin" or row["is_primary"])
+    losing_manager = manager and (("role" in b and b["role"] != row["role"]) or ("active" in b and not b["active"]))
     if uid == me["id"] and "active" in b and not b["active"]:
         errors["active"] = "You can't turn off your own account."
+    elif losing_manager and users.active_managers(row["home_id"]) <= 1 and row["home_id"] == place(me):
+        errors["role"] = "Someone has to be able to manage accounts. Give that job to another account first."
     if errors:
         return jsonify({"errors": errors}), 400
     if b.get("role") and b["role"] != "caregiver":
         b["on_duty"] = False
     users.update(uid, **b)
-    what = ", ".join(f"{k}: {'on' if v is True else 'off' if v is False else v}" for k, v in b.items())
+    if ("active" in b and not b["active"]) or b.get("role", row["role"]) != row["role"]:
+        sign_out_live(uid)                         # turned off, or a new role: their open screens stop getting live data
+    what = ", ".join(_said(k, v) for k, v in b.items())
     users.audit(me["id"], me["name"], "Changed an account", f"{row['name']}: {what}")
     refresh_care(force=True)
     return jsonify(users.public(users.get(uid)))
 
 
 @app.post("/api/users/<int:uid>/reset")
-@allow(*ADMIN)
+@allow("manage_users")
 def api_users_reset(uid):
     row = users.get(uid)
-    if not row:
+    if not _manages(current_user(), row):
         return jsonify({"error": "No such account."}), 404
     pw = users.temp_password()
     users.set_password(uid, pw, must_change=True)
+    sign_out_live(uid)
     me_id, me_name = _who()
     users.audit(me_id, me_name, "Reset a password", row["name"])
     return jsonify({"temp_password": pw})
 
 
-@app.get("/api/audit")
-@allow(*ADMIN)
-def api_audit():
-    return jsonify(users.audit_log())
+
+def _join_base():
+    """The address a phone on the same Wi-Fi can open (not 127.0.0.1, which means "this device")."""
+    host = request.host.split(":")[0]
+    if host in ("127.0.0.1", "localhost", "::1", "[::1]"):
+        return f"http://{_lan_ip()}:{config.DASHBOARD_PORT}"
+    return request.host_url.rstrip("/")
 
 
-# ------------------------------------------------------------------ care log
-@app.get("/api/care")
+def _with_link(inv):
+    inv = dict(inv)
+    inv["link"] = f"{_join_base()}/join/{inv['code']}"
+    return inv
+
+
+@app.get("/api/invites")
+@allow("invite")
+def api_invites():
+    u = current_user()
+    mine = None if can(u, "manage_users") else u["id"]    # managers see every invite, others their own
+    return jsonify([_with_link(i) for i in users.pending_invites(created_by=mine, home=place(u))])
+
+
+# ---------------------------------------------------------------- the guided setup and Ember's tips (edge/guide.py)
+
+AUTO_TICK = ("sensor", "zones", "emergency", "family", "caregivers", "test")
+NOT_CONNECTED = ("Your Kinemera hub isn't connected to the sensors yet.",
+                 "Plug the hub in at home and switch it on, with the motion sensor charged. This page updates by itself.")
+
+
+def guide_check(u, step):
+    """Is this setup step done, from what the sensors and the saved settings say right now?
+    {"ok", "say": what Kinemera sees now, "fix": what to do if it isn't working (the same advice as Devices),
+    "sim": True when it only passed on simulated readings (--dev)}."""
+    home, now = place(u), time.time()
+    s = settings.of(home)
+    if step == "box":
+        return {"ok": True, "say": "Got everything? Then let's start."}
+    if step == "hub":
+        return {"ok": True, "say": "Your hub is on."}
+    if step == "card":
+        return {"ok": True, "say": "Your hub knows it's yours."}
+    if step in ("sensor", "aim", "motion") and not here(u):
+        return {"ok": False, "say": NOT_CONNECTED[0], "fix": NOT_CONNECTED[1]}
+    if step == "sensor":
+        t = health["thermal"]
+        if _fresh(t["last"], now):
+            return {"ok": True, "say": "The thermal sensor is sending its heat picture."}
+        return {"ok": False, "say": "No thermal sensor is connected yet.",
+                "fix": "Check its cable into the hub, and that the hub is switched on. Falls to the floor can't be seen until it's connected."}
+    if step == "aim":
+        t = health["thermal"]
+        f = t["features"] or {}
+        if not _fresh(t["last"], now):
+            return {"ok": False, "say": "No thermal sensor is connected yet.", "fix": "Go back a step and connect the thermal sensor first."}
+        if not f.get("present"):
+            return {"ok": False, "say": "I can't see anyone yet. Walk to the middle of the room.",
+                    "fix": "Make sure nothing blocks the sensor's view, and that it points into the room, not at a wall."}
+        r0, _, h, _ = f.get("bbox") or (0, 0, 0, 0)
+        top, bottom = r0 <= 0, r0 + h >= config.THERMAL_ROWS
+        if top and bottom:
+            return {"ok": False, "say": "You're too close for me to see all of you. Step back, or put the sensor higher.",
+                    "fix": "The sensor should be high in a corner, so the whole room fits in its view."}
+        if bottom:
+            return {"ok": False, "say": "Your feet are cut off. Tilt the sensor down a little.",
+                    "fix": "Tilt it down until your feet are inside the heat view, with a little room to spare."}
+        if top:
+            return {"ok": False, "say": "Your head is cut off. Tilt the sensor up a little.",
+                    "fix": "Tilt it up until your head is inside the heat view, with a little room to spare."}
+        if f.get("posture") != "upright":
+            return {"ok": False, "say": "Stand up straight for a moment, in the middle of the room.",
+                    "fix": "Stand still, facing the sensor, for a couple of seconds."}
+        return {"ok": True, "say": "I can see all of you, from head to feet."}
+    if step == "motion":
+        a = health["acc"]
+        if not _fresh(a["last"], now):
+            return {"ok": False, "say": "The motion sensor isn't sending anything yet.",
+                    "fix": "Check it's switched on, charged, and on the same Wi-Fi as the hub."}
+        if config.USE_MOCK_IMU and not config.DEV:
+            return {"ok": False, "say": "No motion sensor is connected yet.",
+                    "fix": "Switch the motion sensor on and charge it. Until it's connected, a real fall can't be felt."}
+        sim = config.USE_MOCK_IMU                  # only with --dev: test data, never called connected
+        if not (a["moved"] and now - a["moved"] < 15):
+            return {"ok": False, "say": "Test data is coming in, not a motion sensor." if sim else "Connected. Give it a gentle shake.",
+                    "fix": "Hold it in your hand and shake it gently for a second or two.", "sim": sim}
+        return {"ok": True, "say": "The test data moved." if sim else "I felt that.", "sim": sim}
+    if step == "zones":
+        n = len(s.get("rest_zones") or [])
+        return {"ok": n > 0, "say": f"{n} marked." if n else "Nothing marked yet."}
+    if step == "emergency":
+        ok_ = bool(str(s.get("address") or "").strip())
+        return {"ok": ok_, "say": "The address is saved." if ok_ else "Add the address, so help knows where to come."}
+    if step in ("family", "caregivers"):
+        role = "family" if step == "family" else "caregiver"
+        people = [x for x in users.list_users(home) if x["active"] and x["role"] == role and x["id"] != u["id"]]
+        waiting = [i for i in users.pending_invites(home=home) if i["role"] == role]
+        who_ = "family" if step == "family" else "caregivers"
+        said = ([f"{len(people)} {'person has' if len(people) == 1 else 'people have'} joined"] if people else []) + \
+               ([f"{len(waiting)} invite{'s are' if len(waiting) != 1 else ' is'} waiting to be used"] if waiting else [])
+        return {"ok": bool(said), "say": (", and ".join(said) + ".").capitalize() if said else f"No {who_} invited yet."}
+    if step == "escalation":
+        return {"ok": True, "say": f"Every caregiver is alerted after {round(s.get('escalate_after_sec', 120) / 60, 1):g} min."}
+    if step == "test":
+        tests = db.list_events("tests", limit=20, home=home)
+        if any(e.get("responder") for e in tests):
+            return {"ok": True, "say": "Someone answered the test alert."}
+        return {"ok": False, "say": "Waiting for someone to answer it." if tests else "No test alert sent yet."}
+    return {"ok": False, "say": ""}
+
+
+def _alert_open(u):
+    """An alert is open for this account's place: Ember stays out of the way."""
+    if u["role"] == "family" and fall_news(place(u)):       # the family's urgent "there has been a fall"
+        return True
+    return here(u) and detector.snapshot().get("state") in ("verifying", "confirmed", "responding")
+
+
+@app.get("/api/guide/setup")
+@allow("configure")
+def api_guide_setup():
+    """Where the setup is. Steps done another way since (the address typed in Settings, an invite sent from People)
+    tick themselves off, without moving anyone to another step."""
+    u = current_user()
+    home, mode = place(u), _mode(u)
+    p = guide.progress(home, mode)
+    for step in AUTO_TICK:
+        if step in p["steps"] and step not in p["done"] and guide_check(u, step)["ok"]:
+            p = guide.mark(home, mode, step, move=False)
+    return jsonify(p)
+
+
+@app.post("/api/guide/setup")
+@allow("configure")
+def api_guide_setup_save():
+    """{"go": step} | {"done": step} | {"skip": step} | {"finish": true} | {"reopen": true}"""
+    u, b = current_user(), _body()
+    home, mode = place(u), _mode(u)
+    if b.get("finish"):
+        guide.welcomed(u["id"])              # the setup was their welcome
+        return jsonify(guide.finish(home, mode))
+    if b.get("reopen"):
+        guide.finish(home, mode, done=False)
+        return jsonify(guide.go(home, mode, b.get("go") or guide.progress(home, mode)["at"]))
+    step = b.get("go") or b.get("done") or b.get("skip")
+    if step not in guide.steps(mode):
+        return jsonify({"error": "There's no such step."}), 400
+    if b.get("done"):
+        check = guide_check(u, step)
+        if not check["ok"]:
+            return jsonify({"error": check["say"], "check": check}), 409
+        return jsonify(guide.mark(home, mode, step))
+    if b.get("skip"):
+        if step in guide.ALWAYS_DONE:
+            return jsonify({"error": "This step is already done."}), 400
+        return jsonify(guide.mark(home, mode, step, skipped=True))
+    return jsonify(guide.go(home, mode, step))
+
+
+@app.get("/api/guide/check/<step>")
+@allow("configure")
+def api_guide_check(step):
+    u = current_user()
+    if step not in guide.steps(_mode(u)):
+        return jsonify({"error": "There's no such step."}), 404
+    return jsonify(guide_check(u, step))
+
+
+@app.get("/api/guide/tip")
 @allow()
+def api_guide_tip():
+    """Ember's tip for this page and the first-sign-in welcome. Neither while an alert is open."""
+    u = current_user()
+    on = guide.tips_on(u)
+    if _alert_open(u):
+        return jsonify({"tip": None, "welcome": None, "tips_on": on, "paused": True})
+    mode = _mode(u)
+    first_admin = min((x["id"] for x in users.list_users(place(u)) if x["role"] == "admin"), default=None)
+    set_up = u["role"] == "admin" and u["id"] == first_admin        # set the centre up: the guided setup was their welcome
+    return jsonify({"tip": guide.tip_for(u, mode, request.args.get("page", "")),
+                    "welcome": None if set_up else guide.welcome_for(u, mode), "tips_on": on, "paused": False})
+
+
+@app.post("/api/guide/tip")
+@allow()
+def api_guide_tip_save():
+    """{"seen": key} closes a tip for good; {"tips": true/false} turns them on or off; {"welcomed": true}."""
+    u, b = current_user(), _body()
+    if "tips" in b:
+        guide.set_tips(u["id"], bool(b["tips"]))
+    if isinstance(b.get("seen"), str):
+        guide.seen(u["id"], b["seen"][:40])
+    if b.get("welcomed"):
+        guide.welcomed(u["id"])
+    return jsonify({"tips_on": guide.tips_on(u)})
+
+
+@app.post("/api/invites")
+@allow("invite")
+def api_invites_add():
+    u = current_user()
+    b = _body()
+    role = b.get("role", "family")
+    if role not in u["invite_roles"]:
+        return jsonify({"errors": {"role": "Your account can't invite that role."}}), 403
+    name, rel = str(b.get("name", "")).strip(), str(b.get("relationship", "")).strip()
+    errors = {}
+    if not name:
+        errors["name"] = "Enter who it's for, so you know which invite is whose."
+    elif len(name) > 40:
+        errors["name"] = "Keep it under 40 characters."
+    if len(rel) > 30:
+        errors["relationship"] = "Keep it under 30 characters."
+    if errors:
+        return jsonify({"errors": errors}), 400
+    inv = users.create_invite(role, u, name, rel)
+    users.audit(u["id"], u["name"], "Created an invite", f"{ROLE_NAMES[role]}{' for ' + name if name else ''}, code {inv['code_shown']}")
+    return jsonify(_with_link(inv))
+
+
+@app.delete("/api/invites/<int:iid>")
+@allow("invite")
+def api_invites_revoke(iid):
+    u = current_user()
+    inv = users.get_invite(iid)
+    if not inv or inv["home_id"] != place(u) or (not can(u, "manage_users") and inv["created_by"] != u["id"]):
+        return jsonify({"error": "No such invite."}), 404
+    users.revoke_invite(iid)
+    users.audit(u["id"], u["name"], "Cancelled an invite", f"code {inv['code_shown']}")
+    return jsonify({"ok": True})
+
+
+@app.get("/api/audit")
+@allow("audit")
+def api_audit():
+    return jsonify(users.audit_log(home=place(current_user())))
+
+
+def _home_card(h):
+    """A home as the admin's People page shows it: its kit, who it's for, its accounts."""
+    s = settings.of(h["id"]) if h["claimed"] else {}
+    people = users.list_users(h["id"])
+    return {"id": h["id"], "kit_id": h["kit_id"], "claimed": h["claimed"], "created_ts": h["created_ts"],
+            "claimed_ts": h["claimed_ts"], "person_name": s.get("person_name", ""), "room_name": s.get("room_name", ""),
+            "people": people, "invites": len(users.pending_invites(home=h["id"])),
+            "sensors_here": settings.at() == h["id"],
+            "setup_code": None if h["claimed"] else kit.show(h["setup_code"]),
+            "link": None if h["claimed"] else f"{_join_base()}/start?code={h['setup_code']}"}
+
+
+@app.get("/api/homes")
+@allow("manage_users")
+def api_homes():
+    if not _hub_admin(current_user()):
+        return jsonify({"error": "Your account can't do that."}), 403
+    return jsonify([_home_card(h) for h in reversed(homes.all_homes())])
+
+
+@app.post("/api/homes")
+@allow("manage_users")
+def api_homes_add():
+    """A new home kit: the family gets its setup code (and a link that fills it in) to sign up with."""
+    u = current_user()
+    if not _hub_admin(u):
+        return jsonify({"error": "Your account can't do that."}), 403
+    h = homes.create(u["name"], kit_ids_taken=(HUB_ID,))
+    users.audit(u["id"], u["name"], "Added a home kit", h["kit_id"])
+    return jsonify(_home_card(h))
+
+
+@app.delete("/api/homes/<int:hid>")
+@allow("manage_users")
+def api_homes_remove(hid):
+    u = current_user()
+    h = homes.get(hid)
+    if not _hub_admin(u) or not h:
+        return jsonify({"error": "No such kit."}), 404
+    if h["claimed"]:
+        return jsonify({"error": "A family has signed up with this kit. Turn their accounts off instead."}), 400
+    if settings.at() == hid:
+        settings.save({"sensors_at": None})
+        _sensors_moved()
+    homes.remove(hid)
+    users.audit(u["id"], u["name"], "Removed a home kit", h["kit_id"])
+    return jsonify({"ok": True})
+
+
+def _sensors_moved():
+    """The sensors watch another place now: new events, notices and minutes are that place's."""
+    for nid in list(wellbeing.open.values()):
+        _end_notice(nid, "the sensors were moved")
+    wellbeing.__init__(lambda: settings.get(), _raise_notice, _end_notice)
+    db.here["home"] = settings.at()
+    notices_cache["t"] = 0
+    broadcast_status(others=True)
+
+
+@app.post("/api/sensors")
+@allow("devices")
+def api_sensors():
+    """Which place the sensors on this hub watch: the care centre's room, or a home that signed up with its kit."""
+    u = current_user()
+    if not _hub_admin(u):
+        return jsonify({"error": "Your account can't do that."}), 403
+    target = _body().get("home")
+    h = homes.get(target) if target is not None else None
+    if target is not None and (not h or not h["claimed"]):
+        return jsonify({"error": "Choose a home that has signed up."}), 400
+    if detector.snapshot()["state"] in ("verifying", "confirmed", "responding"):
+        return jsonify({"error": "Deal with the alert first."}), 409
+    if recorder.active:
+        return jsonify({"error": "Stop the recording first."}), 409
+    if settings.at() != (h["id"] if h else None):
+        settings.save({"sensors_at": h["id"] if h else None})
+        _sensors_moved()
+        where = f"{settings.of(h['id']).get('person_name') or 'a home'} ({h['kit_id']})" if h else settings.value.get("room_name", "")
+        users.audit(u["id"], u["name"], "Moved the sensors", where)
+    return jsonify({"sensors_at": settings.at()})
+
+
+@app.get("/api/care")
+@allow("care_read")
 def api_care():
-    return jsonify({"notes": users.list_notes(limit=300), "summary": users.care_summary(),
+    return jsonify({"notes": users.list_notes(limit=300), "summary": users.care_summary(), "notices": db.list_notices(100),
                     "contacts": {"caregiver": users.contacts("caregiver"), "family": users.contacts("family")}})
 
 
@@ -677,7 +1569,7 @@ def api_care_add():
     u = current_user()
     b = _body()
     kind, text = b.get("kind"), str(b.get("text", "")).strip()
-    allowed = ("note", "checkin") if is_staff(u) else ("request",)
+    allowed = (("note", "checkin") if can(u, "care_write") else ()) + (("request",) if can(u, "request_checkin") else ())
     if kind not in allowed:
         return jsonify({"error": "Your account can't post that."}), 403
     if kind == "note" and not text:
@@ -688,12 +1580,12 @@ def api_care_add():
     users.audit(u["id"], u["name"], {"note": "Wrote a care note", "checkin": "Checked in",
                                      "request": "Asked for a check-in"}[kind], text[:80])
     refresh_care(force=True)
-    socketio.emit("care", {"id": nid, "kind": kind, "author": u["name"], "text": text})
+    socketio.emit("care", {"id": nid, "kind": kind, "author": u["name"], "text": text}, to=room("place", None))
     return jsonify(users.get_note(nid))
 
 
 @app.post("/api/care/<int:nid>/done")
-@allow(*STAFF)
+@allow("care_write")
 def api_care_done(nid):
     u = current_user()
     note = users.get_note(nid)
@@ -701,18 +1593,21 @@ def api_care_done(nid):
         return jsonify({"error": "No such request."}), 404
     if note["done_ts"]:
         return jsonify({"error": f"{note['done_by']} already answered this."}), 400
-    text = str(_body().get("text", "")).strip() or "Checked on her. All good."
+    text = str(_body().get("text", "")).strip() or f"Checked on {settings.of(None).get('person_name') or 'them'}. All good."
     users.finish_request(nid, u, text)
     users.audit(u["id"], u["name"], "Answered a check-in request", f"From {note['author']}: {text[:60]}")
     refresh_care(force=True)
-    socketio.emit("care", {"id": nid, "kind": "request_done", "author": u["name"], "text": text, "for": note["user_id"]})
+    socketio.emit("care", {"id": nid, "kind": "request_done", "author": u["name"], "text": text, "for": note["user_id"]},
+                  to=room("place", None))
     return jsonify(users.get_note(nid))
 
 
 @app.post("/api/events/<int:event_id>/note")
-@allow(*STAFF)
+@allow("incident_notes")
 def api_event_note(event_id):
     u = current_user()
+    if not _event_here(event_id, u):
+        return jsonify({"error": "No such event."}), 404
     text = str(_body().get("text", "")).strip()
     if not text:
         return jsonify({"errors": {"text": "Write what happened first."}}), 400
@@ -721,12 +1616,43 @@ def api_event_note(event_id):
     return jsonify(users.get_note(nid))
 
 
-# ------------------------------------------------------------------ monitoring data
+@app.post("/api/notices/<int:nid>/done")
+@allow("respond", "family_alerts", "care_write", "configure")
+def api_notice_done(nid):
+    """Someone has checked on them: the notice ends, and the activity log says who."""
+    u = current_user()
+    n = db.get_notice(nid)
+    if not n or n["home_id"] != place(u):
+        return jsonify({"error": "No such notice."}), 404
+    if n["ended_ts"]:
+        return jsonify({"error": f"Already ended ({n['ended_by']})."}), 400
+    db.end_notice(nid, u["name"])
+    if here(u):
+        wellbeing.dismiss(n["kind"])
+    notices_cache["t"] = 0
+    users.audit(u["id"], u["name"], "Marked as checked", notice_words(n["kind"], n["since"], n["home_id"])[0])
+    socketio.emit("notice", {"id": nid, "ended": True, "by": u["name"]}, to=room("place", n["home_id"]))
+    return jsonify(db.get_notice(nid))
+
+
+@app.get("/api/summary")
+@allow("incidents")
+def api_summary():
+    return jsonify(db.week_summary(home=place(current_user())))
+
+
 @app.get("/api/status")
 @allow()
 def api_status():
-    p = status_payload()
-    return jsonify(p if is_staff(current_user()) else family_payload(p))
+    u = current_user()
+    p = status_payload(place(u))
+    return jsonify(p if _full_status(u) else family_payload(p))
+
+
+def _event_here(event_id, u):
+    """An event this account's place had (a home's replays are never shown to another place)."""
+    e = db.get_event(event_id)
+    return e is not None and e["home_id"] == place(u)
 
 
 def _with_clip(rows):
@@ -740,7 +1666,7 @@ def _with_clip(rows):
 @app.get("/api/events")
 @allow()
 def api_events():
-    return jsonify(_with_clip(db.list_events(request.args.get("kind", "all"))))
+    return jsonify(_with_clip(db.list_events(request.args.get("kind", "all"), home=place(current_user()))))
 
 
 def _saved_note(event_id):
@@ -750,8 +1676,8 @@ def _saved_note(event_id):
 @app.get("/api/clips/<int:event_id>")
 @allow()
 def api_clip(event_id):
-    if not clipmod.exists(event_id):
-        return jsonify({"error": "No clip for this event. Clips are kept from now on for every possible fall."}), 404
+    if not clipmod.exists(event_id) or not _event_here(event_id, current_user()):
+        return jsonify({"error": "No replay was saved for this event."}), 404
     out = clipmod.for_browser(event_id)
     note = _saved_note(event_id)
     out["saved"] = json.loads(note.read_text()) if note.exists() else None
@@ -761,19 +1687,20 @@ def api_clip(event_id):
 @app.get("/api/clips/<int:event_id>/thumb")
 @allow()
 def api_clip_thumb(event_id):
-    if not clipmod.exists(event_id):
+    if not clipmod.exists(event_id) or not _event_here(event_id, current_user()):
         return jsonify({"error": "no clip"}), 404
-    return jsonify({"frame": clipmod.thumbnail(event_id)})
+    t = clipmod.thumbnail(event_id)
+    return jsonify({"frame": t[0], "rows": t[1], "cols": t[2]} if t else {"frame": None})
 
 
 @app.post("/api/clips/<int:event_id>/save")
-@allow(*STAFF)
+@allow("research")
 def api_clip_save(event_id):
     """Turn a real event into a labelled training trial (same format as the Record page)."""
     label = _body().get("label")
     if label not in config.ACTIVITY_LABELS:
         return jsonify({"error": "Choose what actually happened."}), 400
-    if not clipmod.exists(event_id):
+    if not clipmod.exists(event_id) or not _event_here(event_id, current_user()):
         return jsonify({"error": "No clip for this event."}), 404
     z = clipmod.load(event_id)
     ts = z["thermal_ts"]
@@ -789,10 +1716,10 @@ def api_clip_save(event_id):
 
 
 @app.get("/api/events.csv")
-@allow(*STAFF)
+@allow("export")
 def api_events_csv():
-    name = time.strftime("fallguard-events-%Y%m%d.csv")
-    return Response(db.events_csv(), mimetype="text/csv",
+    name = time.strftime("kinemera-events-%Y%m%d.csv")
+    return Response(db.events_csv(place(current_user())), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
@@ -800,28 +1727,106 @@ def api_events_csv():
 @allow()
 def api_activity():
     detector.flush_activity()
-    return jsonify(db.activity_today())
+    return jsonify(db.activity_today(place(current_user())))
 
 
 @app.get("/api/settings")
 @allow()
 def api_get_settings():
-    return jsonify(settings.get())
+    u = current_user()
+    return jsonify(settings.of(place(u)) if can(u, "configure") else public_settings(place(u)))
 
 
-# which role may change which setting
-SETTING_ROLES = {
-    "room_name": ADMIN, "person_name": ADMIN, "escalate_after_sec": ADMIN, "escalate_if_no_duty": ADMIN,
-    "verification_sec": STAFF, "sensitivity": STAFF, "sound": STAFF,
-    "detector_mode": ADMIN, "ai_threshold": STAFF,
+@app.get("/api/emergency")
+@allow("respond", "configure", "care_read")
+def api_emergency():
+    """What whoever responds to a fall needs to get help there: the emergency number, where to send it, and the health information paramedics ask for."""
+    s = settings.of(place(current_user()))
+    return jsonify({k: s.get(k, "") for k in ("person_name", "room_name", "place_name", "emergency_number",
+                                               "address", "medical_info", "doctor")})
+
+
+ROOM_SETTINGS = ("room_name", "person_name", "place_name", "verification_sec", "sensitivity",
+                 "rest_zones", "still_alert_hours", "bed_alert_min", "voice_checkin")
+SETTING_CAPS = {
+    "configure": ROOM_SETTINGS + ("escalate_after_sec", "emergency_number", "address", "medical_info", "doctor"),
+    "room_settings": ROOM_SETTINGS,              # caregivers run the room day to day
+    "research": ("detector_mode", "ai_threshold"),
+}
+TEXT_LIMITS = {"address": 200, "medical_info": 600, "doctor": 120}
+MAX_ZONES = 6
+
+
+def _clean_zones(zones):
+    """Beds and sofas from the Devices page -> a clean list, or None if something about them is wrong."""
+    if not isinstance(zones, list) or len(zones) > MAX_ZONES:
+        return None
+    out = []
+    for z in zones:
+        try:
+            name = str(z.get("name", "")).strip()[:24]
+            r0, r1 = sorted((int(z["r0"]), int(z["r1"])))
+            c0, c1 = sorted((int(z["c0"]), int(z["c1"])))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None
+        if not name or r0 < 0 or c0 < 0 or r1 >= config.THERMAL_ROWS or c1 >= config.THERMAL_COLS \
+                or (r1 - r0 + 1) * (c1 - c0 + 1) < 6:
+            return None
+        out.append({"name": name, "r0": r0, "c0": c0, "r1": r1, "c1": c1})
+    return out
+
+
+CHANGE_WORDS = {      # what a setting or an account field is called on the page, for the activity log
+    "room_name": "Room name", "person_name": "Name of the person", "place_name": "Care centre name",
+    "verification_sec": "Countdown before the alarm", "sensitivity": "Impact sensitivity", "rest_zones": "Beds and sofas",
+    "still_alert_hours": "No movement during the day", "bed_alert_min": "Out of bed at night", "voice_checkin": "Voice check-in",
+    "escalate_after_sec": "Alert every caregiver after", "emergency_number": "Emergency number", "address": "Where to send help",
+    "medical_info": "Health information", "doctor": "Doctor or clinic", "detector_mode": "Who decides when to check",
+    "ai_threshold": "Start a fall check at", "name": "Name", "role": "Role", "phone": "Phone", "relationship": "Relationship",
+    "email": "Email", "active": "Can sign in", "on_duty": "On duty",
 }
 
 
+def _seconds(sec):
+    sec = int(sec)
+    return f"{sec} s" if sec < 60 else f"{sec // 60} min" + (f" {sec % 60} s" if sec % 60 else "")
+
+
+def _said(key, value):
+    """A settings or account change in words for the activity log: "Countdown before the alarm: 10 s"."""
+    word = CHANGE_WORDS.get(key, key)
+    if key in db.PRIVATE_SETTINGS:
+        return f"{word}: updated"
+    if isinstance(value, bool):
+        shown = "on" if value else "off"
+    elif key == "rest_zones":
+        shown = ", ".join(z["name"] for z in value) or "none"
+    elif key in ("verification_sec", "escalate_after_sec"):
+        shown = _seconds(value)
+    elif key == "still_alert_hours":
+        shown = f"{value} hours" if value else "off"
+    elif key == "bed_alert_min":
+        shown = f"{value} min" if value else "off"
+    elif key == "ai_threshold":
+        shown = f"{round(value * 100)}%"
+    elif key == "role":
+        shown = ROLE_NAMES.get(value, value)
+    elif key == "detector_mode":
+        shown = {"ai": "AI model", "rules": "old rules"}.get(value, value)
+    else:
+        shown = value if value != "" else "none"
+    return f"{word}: {shown}"
+
+
 @app.post("/api/settings")
-@allow(*STAFF)
+@allow("configure", "room_settings", "research")
 def api_save_settings():
     u = current_user()
-    data = {k: v for k, v in _body().items() if u["role"] in SETTING_ROLES.get(k, ())}
+    home = place(u)
+    mine = {k for cap, keys in SETTING_CAPS.items() if can(u, cap) for k in keys}
+    if home is not None:                                 # a home sets only its own things, never the hub's
+        mine &= set(homes.OWN)
+    data = {k: v for k, v in _body().items() if k in mine}
     errors = {}
     if "room_name" in data:
         data["room_name"] = str(data["room_name"]).strip()[:40]
@@ -829,7 +1834,22 @@ def api_save_settings():
             errors["room_name"] = "Enter a room name."
     if "person_name" in data:
         data["person_name"] = str(data["person_name"]).strip()[:40]
-    for key, lo, hi, msg in (("verification_sec", 10, 60, "Choose between 10 and 60 seconds."),
+    if "place_name" in data:
+        data["place_name"] = str(data["place_name"]).strip()[:60]
+    for key, limit in TEXT_LIMITS.items():
+        if key in data:
+            data[key] = str(data[key] or "").strip()
+            if len(data[key]) > limit:
+                errors[key] = f"Keep it under {limit} characters."
+    if "emergency_number" in data:
+        data["emergency_number"] = str(data["emergency_number"] or "").strip()
+        if not re.fullmatch(r"\+?[\d\s()-]{0,20}", data["emergency_number"]):
+            errors["emergency_number"] = "Numbers only, like 999 or 112."
+    if "rest_zones" in data:
+        data["rest_zones"] = _clean_zones(data["rest_zones"])
+        if data["rest_zones"] is None:
+            errors["rest_zones"] = f"Mark up to {MAX_ZONES} beds or sofas, each with a name."
+    for key, lo, hi, msg in (("verification_sec", 3, 60, "Choose between 3 and 60 seconds."),
                              ("escalate_after_sec", 30, 900, "Choose between 30 seconds and 15 minutes.")):
         if key in data:
             try:
@@ -847,23 +1867,30 @@ def api_save_settings():
                 raise ValueError
         except (TypeError, ValueError):
             errors["ai_threshold"] = "Choose between 30% and 95%."
+    for key, allowed in (("still_alert_hours", (0, 2, 3, 4)), ("bed_alert_min", (0, 10, 20, 30))):     # the choices Settings offers
+        if key in data:
+            try:
+                data[key] = int(data[key])
+                if data[key] not in allowed:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errors[key] = "Choose one of the options."
     if "sensitivity" in data and data["sensitivity"] not in config.IMPACT_THRESHOLDS:
         errors["sensitivity"] = "Unknown sensitivity."
-    for key in ("sound", "escalate_if_no_duty"):
-        if key in data:
-            data[key] = bool(data[key])
+    if "voice_checkin" in data and not isinstance(data["voice_checkin"], bool):
+        errors["voice_checkin"] = "Choose on or off."
     if errors:
         return jsonify({"errors": errors}), 400
-    before = settings.get()
+    before = settings.of(home)
     changed = {k: v for k, v in data.items() if before.get(k) != v}
-    saved = settings.save(data)
+    saved = settings.save(data, home)
     if changed:
-        users.audit(u["id"], u["name"], "Changed settings", ", ".join(f"{k} = {v}" for k, v in changed.items()))
-    return jsonify(saved)
+        users.audit(u["id"], u["name"], "Changed settings", ", ".join(_said(k, v) for k, v in changed.items()))
+    return jsonify(saved if can(u, "configure") else public_settings(home))
 
 
 @app.get("/api/record")
-@allow(*STAFF)
+@allow("research")
 def api_record():
     labels = [{"id": k, "name": v[0], "kind": v[1], "how": v[2]} for k, v in RECORD_INFO.items()
               if k in config.ACTIVITY_LABELS]
@@ -875,7 +1902,7 @@ def api_record():
 
 
 @app.post("/api/record/start")
-@allow(*ADMIN)
+@allow("research")
 def api_record_start():
     label = _body().get("label")
     info = health["thermal"]["info"] or {}
@@ -886,7 +1913,7 @@ def api_record_start():
 
 
 @app.post("/api/record/stop")
-@allow(*ADMIN)
+@allow("research")
 def api_record_stop():
     try:
         result = recorder.stop()
@@ -897,14 +1924,27 @@ def api_record_stop():
 
 
 @app.post("/api/record/cancel")
-@allow(*ADMIN)
+@allow("research")
 def api_record_cancel():
     recorder.cancel()
     return jsonify({"ok": True})
 
 
+@app.post("/api/record/edit")
+@allow("research")
+def api_record_edit():
+    b = _body()
+    try:
+        times = [None if b.get(k) is None else float(b[k]) for k in ("action_start", "action_end")]
+        return jsonify(rec.edit(b.get("file", ""), b.get("label"), *times))
+    except FileNotFoundError:
+        return jsonify({"error": "no such trial"}), 404
+    except (TypeError, ValueError) as e:
+        return jsonify({"error": str(e)}), 400
+
+
 @app.post("/api/record/discard")
-@allow(*ADMIN)
+@allow("research")
 def api_record_discard():
     name = _body().get("file", "")
     try:
@@ -915,7 +1955,7 @@ def api_record_discard():
 
 
 @app.get("/api/models")
-@allow(*STAFF)
+@allow("research")
 def api_models():
     comp = config.MODEL_DIR / "comparison"
     files = sorted(p.name for p in comp.glob("*.png")) if comp.exists() else []
@@ -925,7 +1965,7 @@ def api_models():
 
 
 @app.get("/api/models/image/<name>")
-@allow(*STAFF)
+@allow("research")
 def api_model_image(name):
     from flask import send_from_directory
     comp = config.MODEL_DIR / "comparison"
@@ -935,7 +1975,7 @@ def api_model_image(name):
 
 
 @app.post("/api/models/active")
-@allow(*ADMIN)
+@allow("research")
 def api_model_active():
     name = _body().get("name")
     if name not in [m["name"] for m in model_runtime.available()]:
@@ -950,38 +1990,62 @@ def api_model_active():
 
 
 @app.post("/api/thermal-source")
-@allow(*ADMIN)
+@allow("heat_sensor")
 def api_thermal_source():
-    """Switch between the webcam, the real thermal camera and the test pattern without restarting."""
-    src = _body().get("source")
+    u, src = current_user(), _body().get("source")
     if src not in THERMAL_CHOICES:
-        return jsonify({"error": "Unknown thermal source."}), 400
+        return jsonify({"error": "Choose one of the thermal sensors."}), 400
+    if not here(u):
+        return jsonify({"error": "Your Kinemera hub isn't connected yet."}), 409
     if recorder.active:
         return jsonify({"error": "Stop the recording first."}), 400
+    if detector.snapshot()["state"] in ("verifying", "confirmed", "responding"):
+        return jsonify({"error": "Deal with the alert first, then change the thermal sensor."}), 409
     settings.save({"thermal_source": src})
     switch_event.set()
     me_id, me_name = _who()
-    users.audit(me_id, me_name, "Switched the thermal source", THERMAL_CHOICES[src])
+    users.audit(me_id, me_name, "Changed the thermal sensor", THERMAL_CHOICES[src])
     return jsonify({"source": src})
 
 
-@app.post("/api/recalibrate")
-@allow(*STAFF)
-def api_recalibrate():
-    cam = health["thermal"]["cam"]
-    if cam is not None:
-        cam.recalibrate()
-    return jsonify({"ok": cam is not None})
+live_socks = {}                            # account id -> its open live connections
 
 
-# ------------------------------------------------------------------ live connection
+def sign_out_live(user_id):
+    """An account was turned off or its password changed: its open screens leave every live room at once, so nothing
+    more reaches them, and are told to check their sign-in (they reconnect if they may, or go to sign-in)."""
+    for sid in list(live_socks.pop(user_id, ())):
+        for r in socketio.server.manager.get_rooms(sid, "/"):
+            if r != sid:
+                socketio.server.leave_room(sid, r, namespace="/")
+        socketio.emit("signed_out", to=sid)
+
+
+@socketio.on("disconnect")
+def on_disconnect(*_):
+    for sids in list(live_socks.values()):
+        sids.discard(request.sid)
+
+
 @socketio.on("connect")
 def on_connect():
     u = current_user()
     if u is None or u["must_change"]:
         return False                       # not signed in: refuse the live connection
-    join_room("staff" if is_staff(u) else "family")
+    live_socks.setdefault(u["id"], set()).add(request.sid)
+    home = place(u)
+    if can(u, "monitor") or can(u, "devices") or can(u, "heat_view"):     # the Devices page shows the raw signals too
+        join_room(room("live", home))
+    join_room(room("full" if _full_status(u) else "summary", home))
+    join_room(room("place", home))
+    if can(u, "manage_users"):
+        join_room(room("managers", home))
     join_room(f"user-{u['id']}")
+
+
+def _full_status(u):
+    """Sensor details are for people who watch the live view or look after the devices."""
+    return can(u, "monitor") or can(u, "devices")
 
 
 def _socket_user():
@@ -994,40 +2058,109 @@ def _socket_user():
     return u
 
 
+def on_call(u):
+    """In a care centre the caregivers off duty aren't there: they're alerted, and can answer, only once every caregiver is."""
+    return not (u["role"] == "caregiver" and _mode(u) == "centre" and not u["on_duty"]
+                and not detector.snapshot().get("escalated"))
+
+
 @socketio.on("cancel_alert")
 def on_cancel():
     u = _socket_user()
-    if not is_staff(u):
+    if u is None or not here(u):
+        return
+    ends_test = can(u, "test_alert") and not can(u, "respond") and detector.snapshot().get("is_test")   # the admin who sent it
+    if not ((can(u, "false_alarm") and on_call(u)) or ends_test):
         return
     event_id = detector.cancel(by=u["name"])
     if event_id:
-        users.audit(u["id"], u["name"], "Marked a false alarm", f"Event {event_id}")
+        users.audit(u["id"], u["name"], "Marked as a false alarm", f"Event {event_id}")
     broadcast_status()
+
+
+@socketio.on("record_page")
+def on_record_page():
+    u = _socket_user()
+    if can(u, "research") and here(u):
+        record_page["t"] = time.time()
 
 
 @socketio.on("acknowledge_alert")
 def on_ack():
     u = _socket_user()
-    if u is None:
+    if u is None or not here(u):
+        return
+    if not (can(u, "respond") and on_call(u)):
+        return
+    event_id = detector.acknowledge(by=u["name"], by_id=u["id"])
+    if event_id:
+        users.audit(u["id"], u["name"], "I'm on it", f"Event {event_id}")
+    broadcast_status()
+
+
+@socketio.on("record_outcome")
+def on_outcome(data=None):
+    """The responder, with the resident, records whether it was a real fall. That closes the alert."""
+    u = _socket_user()
+    data = data if isinstance(data, dict) else {}
+    outcome = data.get("outcome")
+    if u is None or outcome not in (db.REAL_FALL, db.FALSE_ALARM):
         return
     snap = detector.snapshot()
-    # family can respond once they've been brought in; caregivers and admins any time
-    if not is_staff(u) and not snap.get("escalated"):
+    event_id = data.get("event_id") or snap.get("event_id")
+    e = db.get_event(event_id) if isinstance(event_id, int) else None
+    if not e or e["home_id"] != place(u) or e["status"] != db.ACKNOWLEDGED or e["outcome"]:
         return
-    event_id = detector.acknowledge(by=u["name"])
-    if event_id:
-        users.audit(u["id"], u["name"], "Responded to a fall", f"Event {event_id}")
+    open_now = snap["state"] == "responding" and snap.get("event_id") == event_id
+    mine = snap.get("responder_id") == u["id"] if open_now else e["responder"] == u["name"]
+    if not (mine or (on_call(u) and (can(u, "respond") or (outcome == db.FALSE_ALARM and can(u, "false_alarm"))))):
+        return
+    if not db.set_outcome(event_id, outcome, u["name"]):
+        return
+    detector.finish(event_id)
+    words = "a real fall" if outcome == db.REAL_FALL else "a false alarm"
+    users.audit(u["id"], u["name"], "Recorded what happened", f"Event {event_id}: {words}")
+    if outcome == db.REAL_FALL and fall_news(place(u)):
+        users.audit(None, "System", "Family alerted", f"Event {event_id}: a real fall, recorded by {u['name']}")
+    socketio.emit("outcome", {"event_id": event_id, "outcome": outcome, "by": u["name"], "by_id": u["id"],
+                              "test": e["detector"] == "test"}, to=room("place", place(u)))
     broadcast_status()
 
 
 @socketio.on("simulate_fall")
 def on_simulate():
     u = _socket_user()
-    if not is_staff(u):
+    if not can(u, "test_alert") or not here(u):
         return
     users.audit(u["id"], u["name"], "Sent a test alert")
     detector.simulate()
     broadcast_status()
+
+
+@socketio.on("voice_message")
+def on_voice_message(data=None):
+    """A quick message for the room speaker to say: anyone the alarm rings for while it rings, then whoever said I'm on it."""
+    u = _socket_user()
+    key = data.get("say") if isinstance(data, dict) else None
+    if u is None or not here(u) or key not in voicemod.MESSAGES:
+        return
+    snap = detector.snapshot()
+    allowed = ((snap["state"] == "confirmed" and can(u, "respond") and on_call(u))
+               or (snap["state"] == "responding" and snap.get("responder_id") == u["id"]))
+    if allowed and voice.message(snap["event_id"], key, u["name"]):
+        users.audit(u["id"], u["name"], "Spoke through the room speaker", voicemod.MESSAGES[key][0])
+
+
+@socketio.on("voice_simulate")
+def on_voice_simulate(data=None):
+    """--dev only: an answer to the voice check-in as if it had been heard."""
+    u = _socket_user()
+    result = data.get("result") if isinstance(data, dict) else None
+    if not config.DEV or u is None or not here(u):
+        return
+    check = voice.public()
+    if check:
+        voice.inject(check["event_id"], result)
 
 
 def _lan_ip():
@@ -1045,21 +2178,33 @@ def main():
     db.init_db()
     users.init()
     settings.value = db.get_settings()
+    db.here["home"] = settings.at()
     refresh_care(force=True)
     if os.environ.get("THERMAL_SOURCE") in THERMAL_CHOICES:     # set on the command line: use it for this run
         settings.save({"thermal_source": os.environ["THERMAL_SOURCE"]})
     log.info("dashboard started, thermal=%s phone=%s", wanted_source(),
              "mock" if config.USE_MOCK_IMU else config.PHONE_URL)
+    voice.begin()                           # finds the speaker, microphone and speech model in the background
     for fn in (thermal_loop, imu_loop, status_loop, model_loop):
         threading.Thread(target=keep_alive(fn), name=fn.__name__, daemon=True).start()
     host = "127.0.0.1" if config.DASHBOARD_HOST in ("127.0.0.1", "localhost") else _lan_ip()
-    print(f"\n  FallGuard dashboard: http://{host}:{config.DASHBOARD_PORT}")
+    kit.announce(config.DASHBOARD_PORT, users.count() > 0, _mode() if users.count() else None)
+    url = f"http://{host}:{config.DASHBOARD_PORT}"
+    print(f"\n  Kinemera{' (' + config.SITE + ')' if config.SITE else ''}: {url}   hub {HUB_ID}")
     if users.count() == 0:
-        print("  First run: open the link above to create the admin account.")
+        code = kit.label()["setup_code"]
+        url = f"http://127.0.0.1:{config.DASHBOARD_PORT}/start?code={code}"
+        print(f"  New hub. Setup code: {kit.show(code)} (as on the label under the hub).")
+        print(f"  Set it up here, with the code already filled in: {url}")
+        print("  A care centre's admin can also be made here: python -m edge.users create-admin <username>")
+    if "--open" in sys.argv:                # open the browser once the hub is answering
+        threading.Timer(1.5, webbrowser.open, (url,)).start()
+    print("  Developer tools are on (training data, AI model page, heat source switch)." if config.DEV
+          else "  Developer tools are off. Start with --dev for training data and the AI model page.")
     if host != "127.0.0.1":
         print("  Phones on the same Wi-Fi can open that link and sign in.")
     print(f"  thermal source: {THERMAL_CHOICES[wanted_source()]}   phone: "
-          f"{'simulated' if config.USE_MOCK_IMU else config.PHONE_URL}\n")
+          f"{'test data' if config.USE_MOCK_IMU else config.PHONE_URL}\n")
     socketio.run(app, host=config.DASHBOARD_HOST, port=config.DASHBOARD_PORT,
                  allow_unsafe_werkzeug=True)
 

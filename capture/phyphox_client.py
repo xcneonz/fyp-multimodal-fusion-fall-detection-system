@@ -6,9 +6,7 @@ from config import PHONE_URL, IMU_STREAMS, USE_MOCK_IMU
 
 
 class PhyphoxClient:
-    """Reads the phone over Wi-Fi. All streams are fetched in ONE request per
-    poll: Phyphox's web server on the phone is slow, and several requests per
-    poll make it fall behind and time out, especially during fast movement."""
+    """Reads the phone over Wi-Fi."""
 
     def __init__(self, url=PHONE_URL, streams=IMU_STREAMS):
         self.url = url.rstrip("/")
@@ -42,10 +40,9 @@ class PhyphoxClient:
         return vals if isinstance(vals, list) else None
 
     def poll(self):
-        """Returns {stream: (laptop_timestamps, values)} for new samples. Never raises."""
+        """Returns {stream: (laptop_timestamps, values)} for new samples."""
         out = {}
         try:
-            # first poll: start from the phone's newest sample instead of downloading the whole history
             fresh = [n for n, t in self.last_t.items() if t is None]
             if fresh:
                 q = "&".join(self.streams[n]["time"] for n in fresh)
@@ -100,8 +97,6 @@ class PhyphoxClient:
             except (TypeError, ValueError):
                 continue
             if len(times_a) == 0:
-                # Phyphox experiment restarted? Its clock went back to 0, so "newer than t0"
-                # never matches again. Check now and then and start over if so.
                 self.empty_polls[name] += 1
                 if self.empty_polls[name] % 10 == 0:
                     try:
@@ -115,22 +110,19 @@ class PhyphoxClient:
             self.last_t[name] = float(times_a[-1])
             out[name] = (arrived - (times_a[-1] - times_a), vals)
 
-        # the accelerometer drives detection; a missing gyro only shows on the Devices page
         self.problem = problems[0] if problems and "acc" not in out else None
         return out
 
     def _failed(self, reason):
         self.errors += 1
         self.fails_in_a_row += 1
-        # one dropped reply is normal on Wi-Fi; only report it if it keeps happening
         if self.fails_in_a_row >= 3:
             self.problem = reason
         return {}
 
 
 class MockPhyphox:
-    """Fake phone (~100 Hz). Alternates sitting still and short walks so the
-    dashboard has something to show. Each stream keeps its own clock."""
+    """Fake phone (~100 Hz)."""
     RATE = 100
 
     def __init__(self, streams=IMU_STREAMS):

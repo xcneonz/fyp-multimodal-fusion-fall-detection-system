@@ -1,17 +1,4 @@
-"""
-Runs the trained model live, on the same 1-second windows it was trained on.
-
-Every half second: the last 8 thermal frames + the IMU samples from the same moment are
-normalised with the training statistics and sent through the model. The result is a
-probability for each of the 13 activities. Adding up the four fall activities gives the
-fall probability, which the detector uses instead of the hand-written rules.
-
-Models live in model/artifacts/<name>/ (written by model/compare.py), each with:
-    model.keras / model.tflite / model.pkl.gz the trained model
-    norm_stats.json                          normalisation used in training
-    meta.json                                labels, metrics, when it was trained
-model/artifacts/active.json says which one the dashboard uses (picked on the Model page).
-"""
+"""Runs the trained model live, on the same 1-second windows it was trained on."""
 import json
 import pickle
 import threading
@@ -43,7 +30,6 @@ def available():
 
 def active_name():
     best = MODEL_DIR / "comparison" / "best.json"
-    # a model picked on the Model page wins, until the models are retrained (then the new best takes over)
     if ACTIVE_FILE.exists() and not (best.exists() and best.stat().st_mtime > ACTIVE_FILE.stat().st_mtime):
         try:
             name = json.loads(ACTIVE_FILE.read_text()).get("name")
@@ -106,7 +92,7 @@ class _Predictor:
                 try:                                     # rebuild from the code + plain weights: any Keras version
                     import tensorflow as tf
                     from model.models import build
-                    km = build(name)
+                    km = build(name, self.meta.get("arch", 1))
                     with np.load(d / "weights.npz") as w:
                         km.set_weights([w[f"arr_{i}"] for i in range(len(w.files))])
                     self.km = km
@@ -126,7 +112,6 @@ class _Predictor:
                                        "Retrain it on this laptop: python -m model.compare") from e
 
     def predict(self, Xt, Xi):
-        # exactly the steps training used: preprocessing/normalize.py, then model/models.py
         Xt, Xi = apply_stats(Xt, Xi, self.stats)
         if self.meta.get("thermal_background") == "per_frame_median":
             from model.models import remove_background
@@ -161,7 +146,6 @@ class LiveModel:
         self.ms = None
         self.frames_since = 0
 
-    # ------------------------------------------------------------ feeding
     def add_thermal(self, ts, frame):
         with self.lock:
             self.frames.append((ts, np.asarray(frame, np.float32)))
@@ -175,7 +159,6 @@ class LiveModel:
             for t, v in zip(np.asarray(ts, float), np.asarray(vals, float)):
                 q.append((t, v))
 
-    # ------------------------------------------------------------ model
     def load(self, name=None):
         name = name or active_name()
         self.loading = True
@@ -210,8 +193,7 @@ class LiveModel:
         return self.pred is not None
 
     def _window(self):
-        """The newest 8 frames and the IMU over the same time (100 samples, 6 channels),
-        cut by the same code that cut the training windows (preprocessing/windowing.py)."""
+        """The newest 8 frames and the IMU over the same time (100 samples, 6 channels), cut by the same code that cut the training windows (preprocessing/windowing.py)."""
         with self.lock:
             if len(self.frames) < WINDOW_FRAMES:
                 return None

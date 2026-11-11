@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: "Geist"; font-weight: 100 900; src: url(fonts/geist.woff2) format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; src: url(fonts/geist-mono.woff2) format("woff2"); }
+:root { --paper: #F6F5F2; --paper-2: #EEECE7; --ink: #1A1915; --ink-2: #4A4842; --ink-3: #6B6860; --line: rgba(26,25,21,.1);
+  --h1: #FAC127; --h2: #F57D15; --h3: #D44842; --ember: #E0591F; --ok: #1F7A55; --ok-d: #5CC99A; --crit: #C2352B; --screen: #0B0A09; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); }
+body { font-family: "Geist", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+#v { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); }
+.abs { position: absolute; }
+.kicker { font-size: 26px; font-weight: 600; color: var(--ember); letter-spacing: -.005em; }
+.title { font-size: 78px; font-weight: 650; letter-spacing: -.045em; line-height: .98; }
+.cap { font-size: 32px; line-height: 1.38; color: var(--ink-2); letter-spacing: -.01em; }
+.label { font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
+.small { font-size: 21px; color: var(--ink-3); }
+.mono { font-family: "Geist Mono", monospace; }
+.pill { display: inline-flex; align-items: center; gap: 12px; padding: 14px 24px 14px 18px; border-radius: 999px; background: #fff;
+  box-shadow: 0 1px 2px rgba(26,25,21,.06), 0 18px 40px -20px rgba(26,25,21,.35); font-size: 26px; font-weight: 600; white-space: nowrap; }
+.tick { width: 34px; height: 34px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; }
+.bubble { padding: 18px 24px; border-radius: 22px; background: #fff; font-size: 26px; line-height: 1.3; font-weight: 500;
+  box-shadow: 0 1px 2px rgba(26,25,21,.06), 0 18px 40px -22px rgba(26,25,21,.35); white-space: nowrap; }
+.phone { border-radius: 58px; background: #1A1915; padding: 14px; box-shadow: 0 2px 4px rgba(26,25,21,.08), 0 50px 90px -40px rgba(26,25,21,.55); }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 45px; overflow: hidden; background: var(--paper); }
+.screen.dark { background: var(--screen); color: #F2F0EB; }
+.card { background: #fff; border-radius: 26px; box-shadow: 0 1px 2px rgba(26,25,21,.06), 0 30px 60px -30px rgba(26,25,21,.35); }
+canvas { display: block; }
+</style></head>
+<body><div id="v"></div>
+<script src="qr.js"></script>
+<script src="scene.js"></script>
+</body></html>

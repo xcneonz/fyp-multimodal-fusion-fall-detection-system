@@ -1,10 +1,4 @@
-"""
-Checks that everything the dashboard needs actually works on THIS laptop, before you test.
-
-    python selfcheck.py
-
-Prints PASS / FAIL for each part. If anything fails, copy the whole output and send it.
-"""
+"""Checks that everything the dashboard needs actually works on THIS laptop, before you test."""
 import sys
 import time
 import traceback
@@ -41,7 +35,6 @@ def model_check(name):
         from config import ACTIVITY_LABELS
         from edge.model_runtime import _Predictor
         p = _Predictor(name)
-        # 1 second of a person standing still in a 24 C room, phone lying still
         rng = np.random.default_rng(0)
         Xt = 24 + rng.normal(0, 0.3, (8, 24, 32)).astype(np.float32)
         Xt[:, 4:21, 14:18] += 8
@@ -79,6 +72,24 @@ def posture_check():
     return "standing, lying and too-close all read correctly"
 
 
+def grid_check():
+    """The 80x62 sensor's frames reach the model as 32x24, and the model still reads a standing person as standing."""
+    from edge.model_runtime import _Predictor, active_name
+    from preprocessing.windowing import to_model_grid
+    from config import ACTIVITY_LABELS
+    rng = np.random.default_rng(0)
+    big = 24 + rng.normal(0, 0.3, (8, 62, 80)).astype(np.float32)
+    big[:, 10:54, 35:46] += 8                          # the same standing person as the model check, on the finer grid
+    Xt = to_model_grid(big)
+    if Xt.shape != (8, 24, 32):
+        raise RuntimeError(f"reduced to {Xt.shape}, expected (8, 24, 32)")
+    pr = _Predictor(active_name()).predict(Xt, np.tile([0, 0, 9.8, 0, 0, 0], (100, 1)) + rng.normal(0, 0.05, (100, 6)))
+    fall = sum(pr[i] for i, l in enumerate(ACTIVITY_LABELS) if l.startswith("fall"))
+    if fall >= 0.5:
+        raise RuntimeError(f"standing on the 80x62 grid reads as a fall ({fall:.0%})")
+    return f"80x62 -> 32x24, standing still -> fall {fall:.0%}"
+
+
 def detector_check():
     from edge import db
     import edge.detector as D
@@ -89,7 +100,7 @@ def detector_check():
     real_time = D.time.time
     D.time.time = lambda: clock[0]
     try:
-        settings = lambda: {"sensitivity": "medium", "verification_sec": 10, "room_name": "x", "escalate_if_no_duty": False}
+        settings = lambda: {"sensitivity": "medium", "verification_sec": 10, "room_name": "x"}
         rng = np.random.default_rng(0)
         flicker = rng.choice(["upright", "lying", "low", "unclear"], 8 * 180, p=[.80, .08, .07, .05])
         det = D.Detector(settings); n = [0]
@@ -130,7 +141,7 @@ def phone():
 
 
 if __name__ == "__main__":
-    print("FallGuard self-check\n")
+    print("Kinemera self-check\n")
     check("libraries", versions)
     check("model the dashboard picks", active)
     from edge.model_runtime import active_name
@@ -144,6 +155,7 @@ if __name__ == "__main__":
             except Exception as e:
                 print(f"note  model {name} (comparison only, not used live): {e}")
     check("thermal posture", posture_check)
+    check("80x62 heat sensor reaches the model as 32x24", grid_check)
     check("fall detector (no false alarms)", detector_check)
     check("webcam", webcam)
     check("phone (optional, only if Phyphox is open)", phone)

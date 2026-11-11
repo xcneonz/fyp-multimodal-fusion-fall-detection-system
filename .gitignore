@@ -4,6 +4,12 @@ data/events.db
 data/*.db
 data/dashboard.log*
 __pycache__/
+# each hub's own label (kit ID and setup code), second installations (--site) and what a reset kept
+data/kit.json
+data/sites/
+data/backups/
+# password-reset emails kept on the hub when no mail server is set up (they hold working reset links)
+data/outbox/
 
 # datasets and generated data: big, rebuildable, and not all of it is ours to publish
 #   data/external   converted datasets (python -m preprocessing.import_external)
@@ -14,3 +20,6 @@ data/external/
 data/processed/
 data/raw/
 data/clips/
+
+# the voice check-in's speech model (40 MB download, see the README)
+models/vosk/

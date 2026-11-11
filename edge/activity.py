@@ -1,17 +1,4 @@
-"""
-Live activity recognition with simple rules. Used for the day timeline and as the readout
-when no trained model is loaded (the AI model's guess is shown instead when it is).
-
-Combines two views of the same moment:
-  thermal  posture (upright / low / lying), and how fast the warm body moves
-           across the frame (cells per second)
-  phone    whether the person is moving, and whether the movement has the
-           steady 1.5-2.5 Hz rhythm of walking
-
-Output labels (a simpler set than the 14 the model knows):
-  standing, walking, sitting, bending, lying, away
-A new label must hold for ~1 s before it is shown, so the readout doesn't flicker.
-"""
+"""Live activity recognition with simple rules."""
 import threading
 import time
 from collections import Counter, deque
@@ -32,7 +19,6 @@ class ActivityTracker:
         self.evidence = {}
         self.posture = "none"
 
-    # ---------------------------------------------------------------- inputs
     def add_thermal(self, feats):
         now = time.time()
         with self.lock:
@@ -50,7 +36,6 @@ class ActivityTracker:
             while self.acc and self.acc[0][0] < ts[-1] - 4:
                 self.acc.popleft()
 
-    # ---------------------------------------------------------------- features
     def thermal_speed(self):
         """Body centroid speed in cells/s over the last ~1.5 s (0 if not enough data)."""
         pts = [p for p in self.track if p[0] >= time.time() - 1.5]
@@ -61,7 +46,6 @@ class ActivityTracker:
         r = np.array([p[1] for p in pts])
         if t[-1] - t[0] < 0.5:
             return 0.0
-        # slope of a straight-line fit is robust to the frame-to-frame jitter of the blob
         vc = np.polyfit(t - t[0], c, 1)[0]
         vr = np.polyfit(t - t[0], r, 1)[0]
         return float(np.hypot(vc, vr))
@@ -77,7 +61,6 @@ class ActivityTracker:
         moving = std > 0.35
         if not moving:
             return False, False, None
-        # resample to 50 Hz and look for a repeating step pattern (autocorrelation peak)
         grid = np.arange(t[0], t[-1], 0.02)
         x = np.interp(grid, t, m)
         x = (x - x.mean()) / (x.std() + 1e-9)
@@ -89,7 +72,6 @@ class ActivityTracker:
         rhythm = ac[lag] > 0.35
         return moving, bool(rhythm), round(50 / lag, 2)
 
-    # ---------------------------------------------------------------- decision
     def _decide(self, now):
         moving, rhythm, hz = self.phone_motion()
         speed = self.thermal_speed()

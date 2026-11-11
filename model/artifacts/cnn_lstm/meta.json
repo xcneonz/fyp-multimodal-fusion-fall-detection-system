@@ -16,82 +16,87 @@
     "standing"
   ],
   "description": "CNN + LSTM fusion (per-frame CNN, LSTM over time, CNN+LSTM on IMU)",
-  "trained_at": 1791746613.450062,
+  "trained_at": 1793138195.311417,
+  "arch": 2,
   "thermal_background": "per_frame_median",
   "metrics": {
-    "accuracy": 0.6104856867159858,
-    "macro_f1": 0.6236669707242084,
-    "fall_sensitivity": 0.7667031763417306,
-    "fall_specificity": 0.9858834244080146,
-    "fall_precision": 0.957592339261286,
-    "fall_f1": 0.8515815085158152,
-    "false_alarm_rate": 0.014116575591985429,
-    "tp": 700,
-    "fn": 213,
-    "tn": 2165,
-    "fp": 31,
-    "phone_off_sensitivity": 0.9123767798466593,
-    "phone_off_specificity": 0.8524590163934426,
-    "phone_off_f1": 0.8048309178743961,
-    "train_seconds": 742.9,
-    "epochs": 19,
-    "ms_per_window": 3.0,
-    "size_kb": 714.3,
-    "parameters": 53262
+    "accuracy": 0.7005467996140238,
+    "macro_f1": 0.7314751261690179,
+    "fall_sensitivity": 0.8127053669222344,
+    "fall_specificity": 0.9931693989071039,
+    "fall_precision": 0.9801849405548216,
+    "fall_f1": 0.8886227544910178,
+    "false_alarm_rate": 0.006830601092896175,
+    "tp": 742,
+    "fn": 171,
+    "tn": 2181,
+    "fp": 15,
+    "phone_off_sensitivity": 0.891566265060241,
+    "phone_off_specificity": 0.8720400728597449,
+    "phone_off_f1": 0.8107569721115538,
+    "out_of_view_sensitivity": 0.8072289156626506,
+    "out_of_view_specificity": 0.9895264116575592,
+    "out_of_view_f1": 0.8810520023909145,
+    "train_seconds": 3219.7,
+    "epochs": 60,
+    "ms_per_window": 1.95,
+    "size_kb": 987.4,
+    "parameters": 72286,
+    "val_score": 0.8422241117202431
   },
   "per_class": {
     "fall_forward": {
-      "precision": 0.638,
-      "recall": 0.174,
-      "f1": 0.273,
+      "precision": 0.752,
+      "recall": 0.372,
+      "f1": 0.497,
       "windows": 253
     },
     "fall_backward": {
       "precision": 1.0,
-      "recall": 0.985,
-      "f1": 0.992,
+      "recall": 0.995,
+      "f1": 0.997,
       "windows": 200
     },
     "fall_side": {
-      "precision": 0.588,
-      "recall": 0.69,
-      "f1": 0.635,
+      "precision": 0.69,
+      "recall": 0.737,
+      "f1": 0.713,
       "windows": 232
     },
     "fall_slow_collapse": {
-      "precision": 0.546,
-      "recall": 0.544,
-      "f1": 0.545,
+      "precision": 0.706,
+      "recall": 0.662,
+      "f1": 0.683,
       "windows": 228
     },
     "sit_quickly": {
-      "precision": 0.402,
-      "recall": 0.328,
-      "f1": 0.361,
+      "precision": 0.617,
+      "recall": 0.765,
+      "f1": 0.683,
       "windows": 238
     },
     "bend_pick_up": {
-      "precision": 0.696,
-      "recall": 0.239,
-      "f1": 0.356,
+      "precision": 0.806,
+      "recall": 0.378,
+      "f1": 0.515,
       "windows": 230
     },
     "kneel": {
-      "precision": 0.621,
-      "recall": 0.537,
-      "f1": 0.576,
+      "precision": 0.778,
+      "recall": 0.522,
+      "f1": 0.625,
       "windows": 268
     },
     "lie_down_deliberate": {
-      "precision": 0.599,
-      "recall": 0.893,
-      "f1": 0.717,
+      "precision": 0.755,
+      "recall": 0.807,
+      "f1": 0.78,
       "windows": 244
     },
     "walking": {
-      "precision": 0.27,
-      "recall": 0.726,
-      "f1": 0.393,
+      "precision": 0.321,
+      "recall": 0.848,
+      "f1": 0.466,
       "windows": 197
     },
     "running": {
@@ -102,26 +107,26 @@
     },
     "stumble_recover": {
       "precision": 1.0,
-      "recall": 0.952,
-      "f1": 0.976,
+      "recall": 1.0,
+      "f1": 1.0,
       "windows": 21
     },
     "jump": {
-      "precision": 0.784,
-      "recall": 1.0,
-      "f1": 0.879,
+      "precision": 0.951,
+      "recall": 0.975,
+      "f1": 0.963,
       "windows": 40
     },
     "sit_on_floor": {
-      "precision": 0.614,
-      "recall": 0.639,
-      "f1": 0.626,
+      "precision": 0.703,
+      "recall": 0.954,
+      "f1": 0.81,
       "windows": 241
     },
     "standing": {
-      "precision": 0.836,
-      "recall": 0.727,
-      "f1": 0.778,
+      "precision": 0.877,
+      "recall": 0.697,
+      "f1": 0.777,
       "windows": 717
     }
   },

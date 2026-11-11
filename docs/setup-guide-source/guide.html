@@ -1,0 +1,109 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: "Geist"; font-weight: 100 900; src: url(../fonts/geist.woff2) format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; src: url(../fonts/geist-mono.woff2) format("woff2"); }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Geist", sans-serif; color: #1A1915; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 297mm; padding: 15mm 15mm 12mm; background: #F6F5F2; position: relative; page-break-after: always; overflow: hidden; }
+.page:last-child { page-break-after: auto; }
+.top { display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15pt; letter-spacing: -.03em; }
+.top small { font-size: 9pt; color: #6B6860; }
+h1 { font-size: 30pt; font-weight: 650; letter-spacing: -.045em; line-height: 1; margin-top: 9mm; }
+.lede { font-size: 11.5pt; color: #4A4842; margin-top: 3.5mm; max-width: 140mm; line-height: 1.45; }
+.ember { position: absolute; right: 14mm; top: 24mm; width: 27mm; }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 4.5mm; margin-top: 6mm; }
+.step { background: #fff; border-radius: 4mm; overflow: hidden; box-shadow: 0 0 0 .3mm rgba(26,25,21,.08); }
+.step img { display: block; width: 100%; height: 33mm; object-fit: cover; object-position: center; background: #F6F5F2; }
+.step div { padding: 3.2mm 4mm 4mm; }
+.step b { display: block; font-size: 11.5pt; letter-spacing: -.02em; }
+.step b span { color: #E0591F; margin-right: 1.5mm; }
+.step p { font-size: 9.4pt; color: #4A4842; line-height: 1.42; margin-top: 1.2mm; }
+.step.wide { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; }
+.step.wide img { height: 42mm; }
+.step.wide div { align-self: center; }
+.p1 .step img { height: 46mm; }
+.p1 .step.wide img { height: 56mm; object-fit: contain; }
+h2 { font-size: 15pt; font-weight: 650; letter-spacing: -.03em; margin-top: 5mm; }
+table { width: 100%; border-collapse: collapse; margin-top: 3mm; font-size: 9.4pt; background: #fff; border-radius: 3mm; overflow: hidden; }
+td, th { text-align: left; padding: 1.8mm 4mm; border-top: .3mm solid rgba(26,25,21,.08); vertical-align: top; line-height: 1.4; }
+th { font-weight: 600; background: #EEECE7; border-top: 0; }
+td:first-child { width: 40%; font-weight: 600; }
+.foot { position: absolute; left: 15mm; right: 15mm; bottom: 9mm; display: flex; justify-content: space-between; font-size: 8.5pt; color: #6B6860; }
+/* fridge sheet */
+.alarm { background: #fff; }
+.alarm .band { background: #B42A21; color: #fff; margin: -15mm -15mm 0; padding: 14mm 15mm 10mm; }
+.alarm h1 { margin-top: 6mm; font-size: 38pt; color: #fff; }
+.alarm .band p { font-size: 13pt; opacity: .9; margin-top: 3mm; }
+.do { margin-top: 8mm; display: grid; gap: 5mm; }
+.do li { list-style: none; display: grid; grid-template-columns: 15mm 1fr; gap: 5mm; align-items: start; }
+.do .n { width: 15mm; height: 15mm; border-radius: 4mm; background: #1A1915; color: #fff; display: grid; place-items: center; font-size: 20pt; font-weight: 650; }
+.do b { font-size: 17pt; letter-spacing: -.03em; display: block; line-height: 1.15; }
+.do p { font-size: 11.5pt; color: #4A4842; margin-top: 1.5mm; line-height: 1.45; }
+.call { margin-top: 8mm; border-radius: 4mm; background: #F6F5F2; padding: 6mm; display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 8mm; }
+.call div { font-size: 10pt; color: #6B6860; }
+.call .line { border-bottom: .4mm solid rgba(26,25,21,.35); height: 9mm; margin-top: 1mm; font-size: 14pt; color: #1A1915; font-weight: 650; display: flex; align-items: flex-end; padding-bottom: 1mm; }
+.call .full { grid-column: span 2; }
+</style></head>
+<body>
+
+<section class="page p1">
+  <div class="top"><span class="brand"><svg width="22" height="16" viewBox="0 0 26 19"><g fill="rgba(26,25,21,.22)"><rect width="5" height="5" rx="1.1"/><rect x="7" width="5" height="5" rx="1.1"/><rect x="21" width="5" height="5" rx="1.1"/><rect y="7" width="5" height="5" rx="1.1"/><rect x="7" y="7" width="5" height="5" rx="1.1"/><rect x="21" y="7" width="5" height="5" rx="1.1"/><rect y="14" width="5" height="5" rx="1.1"/><rect x="7" y="14" width="5" height="5" rx="1.1"/><rect x="21" y="14" width="5" height="5" rx="1.1"/></g><rect x="14" width="5" height="5" rx="1.1" fill="#FAC127"/><rect x="14" y="7" width="5" height="5" rx="1.1" fill="#F57D15"/><rect x="14" y="14" width="5" height="5" rx="1.1" fill="#D44842"/></svg>Kinemera</span><small>Quick start: at home</small></div>
+  <img class="ember" src="ember-happy.svg" alt="">
+  <h1>Setting up Kinemera at home</h1>
+  <p class="lede">Nine short steps, about 15 minutes. You'll need your phone and your home Wi-Fi. Kinemera checks each step as you go, so you'll know it's working before you finish.</p>
+  <div class="steps">
+    <div class="step wide"><img src="setup-00-box.jpg" alt=""><div><b>What's in the box</b><p>The Kinemera hub, the heat sensor with its wall plate, the motion sensor with its clip, two power adapters and the setup card. Keep the setup card somewhere safe: it proves the kit is yours.</p></div></div>
+    <div class="step"><img src="setup-01-hub.jpg" alt=""><div><b><span>1</span>Plug in the hub</b><p>Put it on a shelf near a power socket and switch it on. The light blinks amber while it starts, then turns green.</p></div></div>
+    <div class="step"><img src="setup-02-scan.jpg" alt=""><div><b><span>2</span>Scan the setup card</b><p>Scan the code on the card with your phone's camera. Sign-up opens with the code filled in. You become the main account.</p></div></div>
+    <div class="step"><img src="setup-03-mount.jpg" alt=""><div><b><span>3</span>Put up the heat sensor</b><p>High on the wall, about 2 m up, angled down. Point it at where they sit and sleep, 2 to 3 m away. Keep it away from heaters and direct sun.</p></div></div>
+    <div class="step"><img src="setup-04-aim.jpg" alt=""><div><b><span>4</span>Check what it sees</b><p>Walk to the middle of the room. Your phone shows you as warmth. Move the sensor until your whole body is in view.</p></div></div>
+  </div>
+  <div class="foot"><span>Watch the video: open Kinemera, then Help in the menu</span><span>1 / 3</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><span class="brand">Kinemera</span><small>Quick start: at home</small></div>
+  <div class="steps" style="margin-top:4mm">
+    <div class="step"><img src="setup-05-motion.jpg" alt=""><div><b><span>5</span>Clip on the motion sensor</b><p>Clip it to a belt or waistband, at the side, then give it a gentle shake. It should be worn every day.</p></div></div>
+    <div class="step"><img src="setup-06-zones.jpg" alt=""><div><b><span>6</span>Mark the bed and sofa</b><p>Drag over them on the heat view and name each one. Lying down there counts as resting, not as a fall.</p></div></div>
+    <div class="step"><img src="setup-07-details.jpg" alt=""><div><b><span>7</span>Add the emergency details</b><p>The address, the emergency number and any health information. Whoever responds sees them on the alert.</p></div></div>
+    <div class="step"><img src="setup-08-invite.jpg" alt=""><div><b><span>8</span>Invite the family</b><p>Send each person an invite. It works once, for 7 days. At home, everyone gets the alarm at the same time.</p></div></div>
+    <div class="step wide"><img src="setup-09-test.jpg" alt=""><div><b><span>9</span>Send a test alert</b><p>Everyone you invited gets the alarm, just like a real fall. Tap I'm on it to stop it. If everyone got it, you're all set.</p></div></div>
+  </div>
+  <h2>If something isn't working</h2>
+  <table>
+    <tr><th>What you see</th><th>What to do</th></tr>
+    <tr><td>The hub light stays amber</td><td>Wait 5 minutes. If it's still amber, check the power adapter is switched on, then unplug the hub for 10 seconds and plug it back in.</td></tr>
+    <tr><td>The heat view is empty or dark</td><td>Check the heat sensor is plugged in and its light is on. Make sure it faces the room, not the wall or ceiling.</td></tr>
+    <tr><td>Part of the body is cut off</td><td>Tilt the sensor down a little, or move it so they're 2 to 3 m away.</td></tr>
+    <tr><td>The motion sensor isn't felt</td><td>Charge it, then shake it again close to the hub.</td></tr>
+    <tr><td>Someone didn't get the test alert</td><td>On their phone, allow notifications from Kinemera and keep the sound on. Ask them to open Kinemera once.</td></tr>
+  </table>
+  <div class="foot"><span>Still stuck? Open Kinemera and go to Devices. It shows what each sensor is sending and how to fix it.</span><span>2 / 3</span></div>
+</section>
+
+<section class="page alarm">
+  <div class="band">
+    <div class="top" style="color:#fff"><span class="brand">Kinemera</span><small style="color:rgba(255,255,255,.8)">Keep this on the fridge</small></div>
+    <h1>When the alarm goes off</h1>
+    <p>Kinemera thinks they've fallen and haven't got up. Stay calm and follow these steps.</p>
+  </div>
+  <ol class="do">
+    <li><span class="n">1</span><div><b>Tap I'm on it</b><p>The alarm stops for everyone else, and they can see you're going.</p></div></li>
+    <li><span class="n">2</span><div><b>Go to them, and don't lift them straight away</b><p>Ask if they're hurt and where. Lifting someone who is injured can make it worse.</p></div></li>
+    <li><span class="n">3</span><div><b>Call 999 if they're hurt, can't get up, or don't answer</b><p>The alert screen has a call button, and the address and health details to read out. Keep them warm and stay with them until help arrives.</p></div></li>
+    <li><span class="n">4</span><div><b>Record what happened</b><p>Choose Real fall or False alarm. It keeps their history accurate, and a false alarm helps Kinemera get better.</p></div></li>
+  </ol>
+  <div class="call">
+    <div class="full">Their address<div class="line"></div></div>
+    <div>Emergency number<div class="line">999</div></div>
+    <div>Their doctor<div class="line"></div></div>
+    <div>Family contact<div class="line"></div></div>
+    <div>Neighbour<div class="line"></div></div>
+  </div>
+  <div class="foot"><span>Can't get there in time? Call the neighbour or the next family member on the list.</span><span>3 / 3</span></div>
+</section>
+</body></html>

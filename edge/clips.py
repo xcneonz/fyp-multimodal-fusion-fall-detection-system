@@ -1,22 +1,14 @@
-"""
-Event clips: every possible fall gets a short recording of what the sensors saw,
-from BEFORE seconds before it started to AFTER seconds after.
-
-Why: the caregiver can replay what happened on the Events page, and a real event
-(a fall, or a false alarm) can be saved straight into the training data with one click.
-
-Clips are saved as data/clips/event_<id>.npz with the same keys as a recording
-(thermal_ts, thermal_data, acc_ts, acc_data, gyr_ts, gyr_data), plus event_id and event_ts.
-"""
+"""Event clips: every possible fall gets a short recording of what the sensors saw, from BEFORE seconds before it started to AFTER seconds after."""
 import threading
 import time
 from collections import deque
 
 import numpy as np
 
-from config import IMU_STREAMS, ROOT
+from config import DATA_DIR, IMU_STREAMS
+from preprocessing.windowing import stack_frames
 
-CLIP_DIR = ROOT / "data" / "clips"
+CLIP_DIR = DATA_DIR / "clips"
 BEFORE, AFTER = 10.0, 6.0
 KEEP = BEFORE + AFTER + 5          # seconds of history held in memory
 
@@ -28,7 +20,6 @@ class ClipKeeper:
         self.imu = {n: deque() for n in IMU_STREAMS}   # (ts array, values array) per batch
         self.pending = []                              # (event_id, start time, thermal source)
 
-    # ---------------------------------------------------------------- feeding
     def add_thermal(self, ts, frame):
         with self.lock:
             self.thermal.append((ts, np.asarray(frame, dtype=np.float16)))
@@ -44,13 +35,12 @@ class ClipKeeper:
             while q and q[0][0][-1] < q[-1][0][-1] - KEEP:
                 q.popleft()
 
-    # ---------------------------------------------------------------- events
     def begin(self, event_id, started, source):
         with self.lock:
             self.pending.append((event_id, started, source))
 
     def tick(self):
-        """Save clips whose AFTER window has passed. Called once a second."""
+        """Save clips whose AFTER window has passed."""
         now = time.time()
         with self.lock:
             due = [p for p in self.pending if now >= p[1] + AFTER]
@@ -68,7 +58,7 @@ def _save(event_id, started, source, thermal, imu):
     frames = [(ts, f) for ts, f in thermal if t0 <= ts <= t1]
     data = {"event_id": np.array(event_id), "event_ts": np.array(started), "thermal_source": np.array(source),
             "thermal_ts": np.array([ts for ts, _ in frames], dtype=float),
-            "thermal_data": np.array([f for _, f in frames], dtype=np.float32).reshape(-1, 24, 32)}
+            "thermal_data": stack_frames([f for _, f in frames])}
     for name, batches in imu.items():
         width = len(IMU_STREAMS[name]["channels"])
         ts = np.concatenate([b[0] for b in batches]) if batches else np.zeros(0)
@@ -95,7 +85,9 @@ def load(event_id):
 def for_browser(event_id):
     """Clip as plain lists: heat frames plus movement (how far the phone's acceleration is from normal)."""
     z = load(event_id)
+    rows, cols = z["thermal_data"].shape[-2:]
     out = {"event_ts": float(z["event_ts"]), "thermal_ts": np.round(z["thermal_ts"], 3).tolist(),
+           "rows": int(rows), "cols": int(cols),
            "frames": np.round(z["thermal_data"], 1).reshape(len(z["thermal_ts"]), -1).tolist()}
     if len(z.get("acc_ts", [])):
         mag = np.linalg.norm(z["acc_data"], axis=1)
@@ -112,4 +104,5 @@ def thumbnail(event_id):
     if not len(ts):
         return None
     i = int(np.argmin(np.abs(ts - (float(z["event_ts"]) + 2.0))))
-    return np.round(z["thermal_data"][i], 1).ravel().tolist()
+    rows, cols = z["thermal_data"].shape[-2:]
+    return np.round(z["thermal_data"][i], 1).ravel().tolist(), int(rows), int(cols)

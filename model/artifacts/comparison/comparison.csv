@@ -1,4 +1,4 @@
-model,accuracy,macro_f1,fall_sensitivity,fall_specificity,fall_precision,fall_f1,false_alarm_rate,phone_off_sensitivity,phone_off_specificity,phone_off_f1,ms_per_window,size_kb,parameters,train_seconds,epochs,tp,fn,tn,fp
-random_forest,0.680,0.710,0.905,0.997,0.992,0.946,0.003,0.175,0.957,0.274,11.930,10546.300,380026,4.100,None,826,87,2189,7
-cnn_lstm,0.610,0.624,0.767,0.986,0.958,0.852,0.014,0.912,0.852,0.805,3.000,714.300,53262,742.900,19,700,213,2165,31
-cnn3d,0.662,0.673,0.801,0.982,0.948,0.868,0.018,0.820,0.875,0.773,1.850,796.400,62158,299.100,24,731,182,2156,40
+model,accuracy,macro_f1,fall_sensitivity,fall_specificity,fall_precision,fall_f1,false_alarm_rate,phone_off_sensitivity,phone_off_specificity,phone_off_f1,out_of_view_sensitivity,out_of_view_specificity,out_of_view_f1,ms_per_window,size_kb,parameters,train_seconds,epochs,tp,fn,tn,fp
+random_forest,0.667,0.691,0.895,0.997,0.993,0.941,0.003,0.177,0.953,0.275,0.907,0.996,0.947,11.320,10468.200,378908,13.800,None,817,96,2190,6
+cnn3d,0.729,0.752,0.820,0.990,0.971,0.890,0.010,0.878,0.877,0.808,0.801,0.995,0.884,1.470,939.400,70814,1397.400,60,749,164,2174,22
+cnn_lstm,0.701,0.731,0.813,0.993,0.980,0.889,0.007,0.892,0.872,0.811,0.807,0.990,0.881,1.950,987.400,72286,3219.700,60,742,171,2181,15

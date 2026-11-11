@@ -16,82 +16,87 @@
     "standing"
   ],
   "description": "3D-CNN fusion (spatio-temporal convolution + 1D-CNN on IMU)",
-  "trained_at": 1791746916.4280238,
+  "trained_at": 1793134958.0707736,
+  "arch": 2,
   "thermal_background": "per_frame_median",
   "metrics": {
-    "accuracy": 0.6622708266323577,
-    "macro_f1": 0.6728475749461602,
-    "fall_sensitivity": 0.80065717415115,
-    "fall_specificity": 0.9817850637522769,
-    "fall_precision": 0.9481193255512321,
-    "fall_f1": 0.8681710213776722,
-    "false_alarm_rate": 0.018214936247723135,
-    "tp": 731,
-    "fn": 182,
-    "tn": 2156,
-    "fp": 40,
-    "phone_off_sensitivity": 0.8203723986856517,
-    "phone_off_specificity": 0.8747723132969034,
-    "phone_off_f1": 0.7733608673205988,
-    "train_seconds": 299.1,
-    "epochs": 24,
-    "ms_per_window": 1.85,
-    "size_kb": 796.4,
-    "parameters": 62158
+    "accuracy": 0.72885172081055,
+    "macro_f1": 0.7516493618873565,
+    "fall_sensitivity": 0.8203723986856517,
+    "fall_specificity": 0.9899817850637522,
+    "fall_precision": 0.9714656290531777,
+    "fall_f1": 0.8895486935866983,
+    "false_alarm_rate": 0.010018214936247723,
+    "tp": 749,
+    "fn": 164,
+    "tn": 2174,
+    "fp": 22,
+    "phone_off_sensitivity": 0.8784227820372399,
+    "phone_off_specificity": 0.8770491803278688,
+    "phone_off_f1": 0.8080604534005037,
+    "out_of_view_sensitivity": 0.80065717415115,
+    "out_of_view_specificity": 0.9954462659380692,
+    "out_of_view_f1": 0.8839177750906891,
+    "train_seconds": 1397.4,
+    "epochs": 60,
+    "ms_per_window": 1.47,
+    "size_kb": 939.4,
+    "parameters": 70814,
+    "val_score": 0.8419579911375757
   },
   "per_class": {
     "fall_forward": {
-      "precision": 0.769,
-      "recall": 0.198,
-      "f1": 0.314,
+      "precision": 0.603,
+      "recall": 0.415,
+      "f1": 0.492,
       "windows": 253
     },
     "fall_backward": {
-      "precision": 0.971,
-      "recall": 0.99,
-      "f1": 0.98,
+      "precision": 1.0,
+      "recall": 0.995,
+      "f1": 0.997,
       "windows": 200
     },
     "fall_side": {
-      "precision": 0.788,
-      "recall": 0.707,
-      "f1": 0.745,
+      "precision": 0.741,
+      "recall": 0.642,
+      "f1": 0.688,
       "windows": 232
     },
     "fall_slow_collapse": {
-      "precision": 0.603,
-      "recall": 0.811,
-      "f1": 0.692,
+      "precision": 0.664,
+      "recall": 0.772,
+      "f1": 0.714,
       "windows": 228
     },
     "sit_quickly": {
-      "precision": 0.709,
-      "recall": 0.605,
-      "f1": 0.653,
+      "precision": 0.653,
+      "recall": 0.807,
+      "f1": 0.722,
       "windows": 238
     },
     "bend_pick_up": {
-      "precision": 0.385,
-      "recall": 0.478,
-      "f1": 0.426,
+      "precision": 0.622,
+      "recall": 0.73,
+      "f1": 0.672,
       "windows": 230
     },
     "kneel": {
-      "precision": 0.73,
-      "recall": 0.716,
-      "f1": 0.723,
+      "precision": 0.788,
+      "recall": 0.567,
+      "f1": 0.659,
       "windows": 268
     },
     "lie_down_deliberate": {
-      "precision": 0.633,
-      "recall": 0.77,
-      "f1": 0.695,
+      "precision": 0.756,
+      "recall": 0.557,
+      "f1": 0.642,
       "windows": 244
     },
     "walking": {
-      "precision": 0.386,
-      "recall": 0.827,
-      "f1": 0.527,
+      "precision": 0.585,
+      "recall": 0.98,
+      "f1": 0.732,
       "windows": 197
     },
     "running": {
@@ -101,27 +106,27 @@
       "windows": 0
     },
     "stumble_recover": {
-      "precision": 0.941,
-      "recall": 0.762,
-      "f1": 0.842,
+      "precision": 0.952,
+      "recall": 0.952,
+      "f1": 0.952,
       "windows": 21
     },
     "jump": {
-      "precision": 0.587,
-      "recall": 0.925,
-      "f1": 0.718,
+      "precision": 0.909,
+      "recall": 1.0,
+      "f1": 0.952,
       "windows": 40
     },
     "sit_on_floor": {
-      "precision": 0.691,
-      "recall": 0.788,
-      "f1": 0.736,
+      "precision": 0.64,
+      "recall": 0.959,
+      "f1": 0.767,
       "windows": 241
     },
     "standing": {
-      "precision": 0.846,
-      "recall": 0.589,
-      "f1": 0.694,
+      "precision": 0.875,
+      "recall": 0.704,
+      "f1": 0.781,
       "windows": 717
     }
   },

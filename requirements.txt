@@ -1,9 +1,12 @@
 numpy
 requests
-opencv-python          # webcam stand-in for the thermal camera
+opencv-python
 flask
 flask-socketio
 simple-websocket
-tensorflow             # model training + runs the webcam body-segmentation model
+tensorflow
 scikit-learn
-pyserial               # reads the thermal camera through the Raspberry Pi Pico
+# the voice check-in (edge/voice.py); without them Kinemera runs as before, with the feature switched off
+pyttsx3
+vosk
+sounddevice

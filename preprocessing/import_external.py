@@ -26,7 +26,6 @@ import numpy as np
 
 from config import ACTIVITY_LABELS, EXTERNAL_DIR, THERMAL_COLS, THERMAL_ROWS
 
-# their label -> our label
 LABEL_MAP = {
     "fall_left": "fall_side", "fall_right": "fall_side", "fall_lateral": "fall_side",
     "fall_slow": "fall_slow_collapse", "collapse": "fall_slow_collapse",
@@ -105,7 +104,7 @@ def load_imu(d, units="m/s2"):
 
 
 def check_trial(thermal_ts, thermal, acc, gyr):
-    """Problems worth knowing before training. Returns a list of plain sentences."""
+    """Problems worth knowing before training."""
     issues = []
     if thermal.shape[1:] != (THERMAL_ROWS, THERMAL_COLS):
         issues.append(f"thermal frames are {thermal.shape[1:]}, expected 24x32")
@@ -168,7 +167,6 @@ def main():
         try:
             t_ts, thermal = load_thermal(d)
             acc, gyr = load_imu(d, args.units)
-            # some datasets store the IMU on its own clock with a known offset: put it on the thermal clock
             off = float(meta.get("thermal_to_imu_clock_offset_s") or 0.0)
             if off:
                 acc, gyr = (acc[0] - off, acc[1]), (gyr[0] - off, gyr[1])
@@ -194,9 +192,7 @@ def main():
             thermal_source=np.array(f"external:{args.name}"), dataset=np.array(args.name),
             participant=np.array(f"{args.name}:{subject}"), split=np.array(split),
             is_synthetic=np.array(synthetic), original=np.array(d.name), original_path=np.array(rel),
-            # when the fall starts (seconds, same clock as the data): windows before it are not "fall"
             event_start=np.array(float(meta.get("fall_onset_s") or meta.get("event_start_s") or np.nan)),
-            # when the activity itself happens, and whether the person is upright again afterwards
             action_start=np.array(float(meta.get("action_onset_s") if meta.get("action_onset_s") is not None else np.nan)),
             action_end=np.array(float(meta.get("action_end_s") if meta.get("action_end_s") is not None else np.nan)),
             end_upright=np.array(str(meta.get("end_posture", "")).lower() in ("upright", "standing")),

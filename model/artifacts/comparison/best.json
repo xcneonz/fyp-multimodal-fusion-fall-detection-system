@@ -1,1 +1,1 @@
-{"best": "cnn_lstm", "by": "mean of fall F1 with and without the phone"}
+{"best": "cnn_lstm", "by": "mean of fall F1 as recorded, with the phone off, and out of the heat sensor's view, on the validation people"}

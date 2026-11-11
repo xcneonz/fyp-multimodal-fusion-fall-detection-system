@@ -1,0 +1,285 @@
+2026-10-12 11:31:09,854 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-12 11:31:17,761 INFO thermal source: webcam
+2026-10-12 11:31:53,077 INFO AI model started a fall check (fall probability 1.00, jolt 9.9, posture unclear)
+2026-10-12 11:33:33,583 INFO AI model started a fall check (fall probability 0.99, jolt 9.1, posture upright)
+2026-10-12 11:34:38,603 INFO AI model started a fall check (fall probability 0.73, jolt 43.0, posture lying)
+2026-10-12 11:35:00,566 INFO AI model started a fall check (fall probability 1.00, jolt 13.6, posture lying)
+2026-10-12 11:35:12,994 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-10-13 08:51:35,005 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-13 08:51:41,268 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-13 08:52:05,454 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-13 08:52:11,721 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-13 08:52:41,601 INFO thermal source: webcam
+2026-10-13 08:53:24,935 INFO thermal source: webcam
+2026-10-13 15:27:34,861 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-13 15:27:41,100 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-13 15:28:13,583 INFO thermal source: webcam
+2026-10-13 15:42:11,075 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-14 01:06:29,839 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-14 01:06:36,083 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-14 01:06:56,332 INFO thermal source: webcam
+2026-10-14 01:07:03,558 INFO thermal source: webcam
+2026-10-16 01:08:26,408 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-16 01:08:32,704 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 01:09:05,056 INFO thermal source: webcam
+2026-10-16 01:50:38,944 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-16 01:50:45,191 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 01:50:50,777 INFO thermal source: webcam
+2026-10-16 09:29:38,415 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-16 09:43:53,625 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 09:43:55,832 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-16 11:15:53,042 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 13:35:36,153 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-16 15:26:34,165 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 15:50:06,834 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-16 16:08:02,470 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 16:24:12,144 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-16 19:34:03,918 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 19:34:08,256 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-16 19:57:44,290 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 23:32:52,520 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-16 23:32:58,785 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-16 23:33:18,860 INFO thermal source: webcam
+2026-10-16 23:54:31,175 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-17 00:07:52,194 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-17 00:07:58,817 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-17 09:05:36,496 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-19 18:57:05,752 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-19 18:57:11,974 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-19 18:57:23,960 INFO thermal source: webcam
+2026-10-20 07:27:32,550 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-20 07:27:38,788 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-20 07:27:45,119 INFO thermal source: webcam
+2026-10-20 07:49:38,592 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-20 08:03:46,750 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-20 08:03:48,982 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-22 11:05:55,280 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-22 11:06:01,517 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-22 11:06:26,208 INFO thermal source: webcam
+2026-10-22 11:07:27,339 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-22 23:33:28,320 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-22 23:33:34,546 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-22 23:33:41,656 INFO thermal source: webcam
+2026-10-22 23:34:42,789 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-23 00:57:42,549 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-23 00:57:48,797 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 00:57:50,881 INFO thermal source: webcam
+2026-10-23 00:58:51,951 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-23 01:24:10,167 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-23 01:24:16,411 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 01:24:21,434 INFO thermal source: webcam
+2026-10-23 01:25:22,605 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-23 01:53:15,558 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-23 04:32:34,838 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 04:32:47,705 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-23 11:51:30,682 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 12:00:49,262 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-23 12:00:55,501 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 12:01:02,931 INFO thermal source: webcam
+2026-10-23 12:02:03,804 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-23 12:46:33,344 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-23 12:46:39,572 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 12:46:49,233 INFO thermal source: webcam
+2026-10-23 12:47:49,868 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-23 13:22:37,705 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-23 14:34:34,809 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-23 14:35:01,465 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 15:24:49,770 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-23 15:24:55,991 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-23 15:25:04,496 INFO thermal source: webcam
+2026-10-23 15:26:05,695 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-27 14:14:56,351 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-27 14:15:02,593 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-27 14:15:32,699 INFO thermal source: webcam
+2026-10-27 14:16:34,566 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-27 17:05:13,992 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-27 17:05:19,184 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-27 17:06:15,210 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-27 23:22:38,664 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-27 23:22:44,905 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-27 23:23:08,809 INFO thermal source: webcam
+2026-10-27 23:24:10,377 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-28 04:24:23,799 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-28 04:27:11,736 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-28 04:28:08,224 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-28 10:01:34,585 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-28 10:01:40,856 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-28 10:02:01,676 INFO thermal source: webcam
+2026-10-28 10:03:02,500 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-28 10:32:28,045 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-28 11:08:46,573 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-28 11:09:30,873 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-28 19:01:39,694 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-28 19:01:45,924 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-28 19:01:52,900 INFO thermal source: webcam
+2026-10-28 19:02:54,257 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-29 11:21:05,611 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-29 11:21:11,858 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-29 11:21:19,009 INFO thermal source: webcam
+2026-10-29 11:39:53,311 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-29 11:39:53,509 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-29 11:40:27,147 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-29 13:16:40,859 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-29 13:16:41,438 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-29 13:21:40,663 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-29 13:32:14,807 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-29 13:32:21,044 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-29 13:32:27,695 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-29 13:32:33,915 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-29 13:32:54,258 INFO thermal source: webcam
+2026-10-29 13:33:55,819 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-29 13:46:26,716 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-29 16:09:57,537 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-29 16:10:53,326 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-29 23:59:55,844 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-29 23:59:56,216 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-30 02:44:05,192 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-30 02:44:20,086 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-30 09:43:16,890 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-30 09:43:23,649 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-30 09:43:27,964 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-30 09:43:34,405 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-30 09:43:36,541 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-31 00:04:25,443 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-31 00:18:58,799 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-31 00:19:07,339 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-31 08:56:45,148 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-31 08:57:26,299 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-31 08:57:28,487 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-31 10:14:55,267 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-31 10:15:00,392 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-31 17:25:18,487 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-31 17:25:35,729 INFO thermal source: webcam
+2026-10-31 17:29:48,479 INFO AI model started a fall check (fall probability 0.72, jolt 12.3, posture unclear)
+2026-10-31 17:30:24,978 INFO AI model started a fall check (fall probability 1.00, jolt 6.1, posture unclear)
+2026-10-31 19:02:55,720 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-10-31 19:03:01,960 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-10-31 19:03:10,842 INFO thermal source: webcam
+2026-10-31 19:03:38,718 INFO thermal source: webcam80
+2026-10-31 19:04:36,093 INFO thermal source: webcam
+2026-10-31 19:05:22,582 INFO thermal source: webcam80
+2026-10-31 19:06:23,676 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-10-31 20:10:11,365 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-10-31 20:10:15,828 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-01 17:22:26,598 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-01 17:23:19,626 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-01 17:23:31,204 INFO thermal source: webcam80
+2026-11-01 17:24:05,450 INFO AI model started a fall check (fall probability 0.97, jolt 6.0, posture low)
+2026-11-01 17:24:23,263 INFO thermal source: webcam
+2026-11-01 17:27:04,086 INFO thermal source: webcam80
+2026-11-01 17:28:10,145 INFO thermal source: webcam
+2026-11-01 17:28:35,961 INFO AI model started a fall check (fall probability 0.84, jolt 12.3, posture upright)
+2026-11-01 18:44:48,220 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-11-01 18:44:54,448 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-01 18:45:14,172 INFO thermal source: webcam
+2026-11-01 18:46:14,802 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-01 18:53:07,703 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-11-01 18:53:10,690 INFO AI model started a fall check (fall probability 0.99, jolt 9.9, posture lying)
+2026-11-01 18:59:57,752 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-11-01 19:00:11,789 INFO thermal source: webcam
+2026-11-01 19:01:18,677 INFO recorded walking_001_1793530870.npz
+2026-11-01 19:44:19,789 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-11-01 19:44:37,777 INFO thermal source: webcam
+2026-11-01 19:44:42,798 INFO AI model started a fall check (fall probability 1.00, jolt 10.9, posture upright)
+2026-11-01 19:45:14,854 INFO AI model started a fall check (fall probability 1.00, jolt 6.5, posture upright)
+2026-11-01 19:46:15,488 INFO thermal source: webcam80
+2026-11-01 19:46:29,571 INFO AI model started a fall check (fall probability 1.00, jolt 3.9, posture low)
+2026-11-01 19:49:36,224 WARNING phone: Phyphox is open but not measuring. Press the play button in the app.
+2026-11-01 19:50:42,140 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-01 19:57:01,014 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 02:28:09,254 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-11-02 02:41:32,516 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 02:41:45,271 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-11-02 07:29:18,725 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-02 07:29:22,997 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 19:04:05,734 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-02 19:04:10,416 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-02 19:04:16,645 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 19:04:26,490 INFO thermal source: webcam80
+2026-11-02 19:05:28,078 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-02 19:41:19,275 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-02 19:41:25,506 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 19:41:32,325 INFO thermal source: webcam80
+2026-11-02 19:42:32,922 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-02 19:44:42,690 INFO thermal source: webcam
+2026-11-02 19:45:44,284 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-02 19:50:22,980 INFO thermal source: webcam80
+2026-11-02 19:51:24,060 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-02 22:44:09,686 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-02 22:44:15,929 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 22:44:40,791 INFO thermal source: webcam80
+2026-11-02 22:45:43,307 INFO thermal source: webcam
+2026-11-02 22:45:49,898 INFO thermal source: webcam80
+2026-11-02 22:46:51,659 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-02 22:57:37,386 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-02 22:57:43,622 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 22:57:52,145 INFO thermal source: webcam80
+2026-11-02 22:58:53,216 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-02 23:19:00,898 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-02 23:19:07,147 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 23:19:16,231 INFO thermal source: webcam80
+2026-11-02 23:37:15,645 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-02 23:37:21,895 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-02 23:37:50,238 INFO thermal source: webcam80
+2026-11-02 23:37:52,959 INFO thermal source: webcam
+2026-11-02 23:38:31,063 INFO thermal source: webcam80
+2026-11-04 21:32:22,369 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-04 21:32:28,610 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-04 21:32:34,215 INFO thermal source: webcam80
+2026-11-04 21:33:34,974 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-04 23:42:30,308 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-04 23:42:36,535 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-04 23:42:56,278 INFO thermal source: webcam80
+2026-11-04 23:43:57,048 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-05 17:05:08,884 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-05 17:05:15,132 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-05 17:06:09,463 WARNING Monitoring stopped: Nothing from either sensor
+2026-11-05 17:06:40,792 INFO thermal source: webcam80
+2026-11-05 17:07:42,291 WARNING Motion sensor offline: Falls out of the heat sensor's view can't be felt
+2026-11-05 17:12:53,617 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-05 17:12:59,852 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-05 17:13:10,673 INFO thermal source: webcam80
+2026-11-05 17:14:11,483 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-05 17:35:54,532 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-05 17:36:00,763 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-05 17:36:05,538 INFO thermal source: webcam80
+2026-11-05 17:37:06,199 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-05 21:17:03,441 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-11-05 21:31:22,876 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-05 21:31:25,098 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-11-06 11:06:04,413 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-06 11:06:19,282 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-06 13:18:34,405 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-11-06 13:31:20,994 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-06 13:31:23,219 WARNING phone: Can't connect to http://192.168.100.38:8080. Check the address Phyphox shows and that remote access is still on.
+2026-11-06 18:18:41,308 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-06 18:18:46,579 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-08 17:06:31,155 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-08 17:06:37,388 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-08 17:06:44,384 INFO thermal source: webcam80
+2026-11-08 17:07:45,710 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-11 02:45:20,147 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-11 02:45:26,389 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-11 02:45:50,198 INFO thermal source: webcam80
+2026-11-11 02:46:52,105 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-11 03:20:47,332 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-11 03:20:53,589 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-11 03:21:16,042 INFO thermal source: webcam80
+2026-11-11 03:22:18,210 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-11 03:28:26,193 INFO thermal source: webcam
+2026-11-11 03:28:48,280 INFO thermal source: webcam80
+2026-11-11 03:29:31,735 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-11 03:29:37,969 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-11 03:29:57,831 INFO thermal source: webcam80
+2026-11-11 03:30:59,524 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-11-11 03:31:40,436 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-11-11 03:31:49,492 INFO thermal source: webcam80
+2026-11-11 03:32:21,255 INFO thermal source: webcam
+2026-11-11 03:33:03,186 INFO AI model started a fall check (fall probability 1.00, jolt 6.2, posture lying)
+2026-11-11 03:35:14,178 INFO event 20: every caregiver alerted (Nobody responded in 2 min)
+2026-11-11 03:35:47,686 INFO AI model started a fall check (fall probability 0.98, jolt 0.0, posture low)
+2026-11-11 03:37:58,363 INFO event 21: every caregiver alerted (Nobody responded in 2 min)
+2026-11-11 14:16:00,048 INFO dashboard started, thermal=webcam phone=http://192.168.100.38:8080
+2026-11-11 14:16:06,281 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-11-11 14:16:30,269 INFO thermal source: webcam
+2026-11-11 14:17:31,146 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
