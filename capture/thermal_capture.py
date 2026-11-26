@@ -9,20 +9,20 @@ from config import THERMAL_ROWS, THERMAL_COLS, THERMAL_HZ, THERMAL_SOURCE, WEBCA
 
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "selfie_segmentation.tflite"
 
-FIXED_NOISE_C = 0.08               # fixed-pattern noise, deg C
-FRAME_NOISE_C = 0.12               # temporal noise, deg C
-BLUR_SIGMA = 0.6                   # optical blur, sensor pixels
-TURNED_SURE = 0.6                  # turned passes only count above this (they see furniture as someone lying)
-MIN_PIECE = 0.01                   # warm pieces under 1% of the view, or a fifth of the biggest, are dropped
+FIXED_NOISE_C = 0.08
+FRAME_NOISE_C = 0.12
+BLUR_SIGMA = 0.6
+TURNED_SURE = 0.6
+MIN_PIECE = 0.01
 PIECE_CORE = 0.3
-SHADE_SIGMA = 1.0                  # clothing shade blur, sensor pixels
-SCENE_C = 0.6                      # deg C per 64 grey levels: lit surfaces, screens and lamps a little warmer than shade
-SCENE_COOL_C = 1.2                 # furniture and shade read up to this much cooler than the room...
-SCENE_WARM_C = 0.6                 # ...and lamps or screens at most this much warmer, far under a body (WARM_ABOVE 2.5)
-SCENE_RATE = 0.05                  # per frame, how fast the room picture follows the camera where nobody is
-SCENE_SIGMA = 1.5                  # heat spreads: room detail is softer than the camera's, work pixels
-VIEW_RATE = 0.25                   # per frame, how fast the room shown on screen follows the camera where nobody is
-VIEW_SIGMA = 1.0                   # 80x62 pixels: soft shapes, never colours, patterns or text
+SHADE_SIGMA = 1.0
+SCENE_C = 0.6
+SCENE_COOL_C = 1.2
+SCENE_WARM_C = 0.6
+SCENE_RATE = 0.05
+SCENE_SIGMA = 1.5
+VIEW_RATE = 0.25
+VIEW_SIGMA = 1.0
 
 
 class _RateLimiter:
@@ -77,22 +77,37 @@ class WebcamThermal:
         self.WORK_W, self.WORK_H = 2 * self.COLS, 2 * self.ROWS
         import cv2
         self.cv2 = cv2
-        backend = cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY
-        self.cap = cv2.VideoCapture(index, backend)
-        if not self.cap.isOpened():
-            raise RuntimeError(f"No camera found at index {index}. Set WEBCAM_INDEX in config.py.")
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        self.cap = self._open(index)
         self.rate = _RateLimiter(THERMAL_HZ)
         self.segmenter = _Segmenter()
         rng = np.random.default_rng(7)
         self.fixed_noise = rng.normal(0, FIXED_NOISE_C, (self.ROWS, self.COLS)).astype(np.float32)
-        rows = np.linspace(0.6, -0.2, self.WORK_H, dtype=np.float32)[:, None]   # warmer near the ceiling
+        rows = np.linspace(0.6, -0.2, self.WORK_H, dtype=np.float32)[:, None]
         self.room = 23.2 + rows + np.zeros((self.WORK_H, self.WORK_W), np.float32)
         self.scene = None
         self.view = None
         self.room_view = None
         self.prev_mask = None
+
+    def _open(self, index):
+        """The first Windows camera driver that opens it and gives a picture: one that's busy or asleep often fails on"""
+        cv2 = self.cv2
+        backends = (cv2.CAP_DSHOW, cv2.CAP_MSMF) if os.name == "nt" else (cv2.CAP_ANY,)
+        for backend in backends:
+            cap = cv2.VideoCapture(index, backend)
+            if not cap.isOpened():
+                cap.release()
+                continue
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+            for _ in range(20):
+                ok, _frame = cap.read()
+                if ok:
+                    return cap
+                time.sleep(0.05)
+            cap.release()
+        raise RuntimeError(f"The camera at index {index} didn't open or gave no picture. Close any other app using it "
+                           "(Camera, Teams, Zoom, a browser tab), or set WEBCAM_INDEX in config.py.")
 
     def _body_mask(self, bgr):
         cv2 = self.cv2
@@ -148,7 +163,7 @@ class WebcamThermal:
         y = cv2.GaussianBlur(y, (0, 0), 2 * SHADE_SIGMA)
         skin = ((cr > 135) & (cr < 180) & (cb > 85) & (cb < 135)).astype(np.float32)
         skin = cv2.GaussianBlur(skin, (3, 3), 0)
-        clothes = 30.2 + (128 - y) / 128 * 0.8          # skin ~34 C, clothing ~29-31 C
+        clothes = 30.2 + (128 - y) / 128 * 0.8
         body_t = clothes * (1 - skin) + 33.8 * skin
         temp = self._room_temperature(small, body) * (1 - body) + body_t * body
         grid = cv2.resize(temp, (self.COLS, self.ROWS), interpolation=cv2.INTER_AREA)

@@ -2,13 +2,13 @@
 (function () {
   const ok = matchMedia("(pointer: fine)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const readers = [];
-  window.HeatCursor = { read: (fn) => readers.push(fn), refresh: () => {} };   // read: fn(clientX, clientY) -> { x, y, size, temp } in client pixels, or null
+  window.HeatCursor = { read: (fn) => readers.push(fn), refresh: () => {} };
   if (!ok) return;
   HeatCursor.refresh = () => { if (seen) { reading = null; for (const fn of readers) { const r = fn(mx, my); if (r) { reading = r; break; } } wake(); } };
 
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const COLORS =[[252, 255, 164], [250, 193, 39], [245, 125, 21], [212, 72, 66], [159, 42, 99], [101, 21, 110]];
-  const heat = (v) => {                                     // 1 = fresh warmth, 0 = cooled to the room
+  const heat = (v) => {
     const p = (1 - v) * (COLORS.length - 1), k = Math.min(COLORS.length - 2, Math.floor(p)), f = p - k;
     return COLORS[k].map((c, j) => Math.round(c + (COLORS[k + 1][j] - c) * f));
   };
@@ -54,14 +54,14 @@
     raf = 0;
     dot.style.transform = `translate3d(${mx}px, ${my}px, 0)`;
     let tx = mx, ty = my, big = false;
-    if (target && !reading) {                                // a soft ring, pulled a little towards the button
+    if (target && !reading) {
       const b = target.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
       tx = mx + (cx - mx) * .3; ty = my + (cy - my) * .3; big = true;
     }
     rx += (tx - rx) * .28; ry += (ty - ry) * .28;
     ring.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
     ring.classList.toggle("on", big); ring.classList.toggle("light", !dark);
-    if (reading) {                                           // over a heat view: snap to the sensor pixel and read it
+    if (reading) {
       reticle.style.transform = `translate3d(${reading.x}px, ${reading.y}px, 0)`;
       reticle.style.setProperty("--s", `${reading.size}px`);
       label.textContent = `${reading.temp.toFixed(1)} °C`;
@@ -70,7 +70,7 @@
     tctx.setTransform(dpr, 0, 0, dpr, 0, 0); tctx.clearRect(0, 0, innerWidth, innerHeight);
     puffs = puffs.filter((p) => now - p.born < 900);
     tctx.globalCompositeOperation = "lighter";
-    for (const p of puffs) {                                 // each spot of warmth spreads out and cools, like heat does
+    for (const p of puffs) {
       const age = clamp01((now - p.born) / 900), v = 1 - age, r = 4 + Math.sqrt(age) * 26, [cr, cg, cb] = heat(v);
       const g = tctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
       g.addColorStop(0, `rgba(${cr},${cg},${cb},${.1 * v * v})`); g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);

@@ -78,12 +78,12 @@
       <li><a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg><span>Events</span><b class="nav-count" id="nav-count" hidden>1</b></a></li>
       <li data-cap="care_read"><a href="#/care" data-nav="care"><svg><use href="#i-notebook"/></svg><span>Care log</span><b class="nav-count nav-req" id="nav-req" hidden>1</b></a></li>
       <li data-cap="devices"><a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg><span>Devices</span><i class="nav-dot nav-warn" id="nav-warn" hidden title="A device needs attention"></i></a></li>
-      <li data-cap="manage_users"><a href="#/people" data-nav="people"><svg><use href="#i-users"/></svg><span>People</span></a></li>
+      <li data-cap="manage_users"><a href="#/users" data-nav="users"><svg><use href="#i-users"/></svg><span>Users</span></a></li>
       <li data-cap="research" class="nav-research"><a href="#/record" data-nav="record"><svg><use href="#i-record"/></svg><span>Record</span><i class="nav-dot nav-rec" id="nav-rec" hidden title="Recording"></i></a></li>
       <li data-cap="research"><a href="#/model" data-nav="model"><svg><use href="#i-brain"/></svg><span>AI model</span></a></li>
       <li><a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></a></li>
     </ul>
-    <div class="rail-foot" title="Heat only. Everything stays on the Kinemera hub, nothing goes online.">
+    <div class="rail-foot" title="Thermal only. Everything stays on the Kinemera hub, nothing goes online.">
       <svg><use href="#i-lock"/></svg><span>Stays on the hub</span>
     </div>
   </nav>
@@ -134,15 +134,15 @@
             <span class="tag live" id="live-tag"><i></i><span id="live-text">Live</span> <em id="hud-fps"></em></span>
             <div class="stage-tools">
               <div class="mode" role="radiogroup" aria-label="View">
-                <button role="radio" aria-checked="true" data-mode="heat">Heat</button>
+                <button role="radio" aria-checked="true" data-mode="heat">Thermal</button>
                 <button role="radio" aria-checked="false" data-mode="terrain">3D</button>
               </div>
               <div class="src-pick" id="src-pick">
-                <button type="button" class="tag src-btn" id="thermal-badge" aria-haspopup="true" aria-expanded="false" title="Heat only. No picture is taken or stored.">Thermal</button>
+                <button type="button" class="tag src-btn" id="thermal-badge" aria-haspopup="true" aria-expanded="false" title="Thermal only. No picture is taken or stored.">Thermal</button>
                 <div class="src-menu" id="src-menu" role="menu" aria-label="Thermal sensor" hidden>
                   <p class="src-menu-title">Thermal sensor</p>
-                  <button type="button" role="menuitemradio" aria-checked="false" data-src="webcam"><b>32×24</b><small>The standard heat picture</small></button>
-                  <button type="button" role="menuitemradio" aria-checked="false" data-src="webcam80"><b>80×62</b><small>A sharper heat picture. Falls are checked the same way.</small></button>
+                  <button type="button" role="menuitemradio" aria-checked="false" data-src="webcam"><b>32×24</b><small>The standard thermal picture</small></button>
+                  <button type="button" role="menuitemradio" aria-checked="false" data-src="webcam80"><b>80×62</b><small>A sharper thermal picture. Falls are checked the same way.</small></button>
                 </div>
               </div>
             </div>
@@ -346,7 +346,7 @@
 
     <section class="view" id="view-record" aria-label="Record training data" hidden>
       <header class="view-head">
-        <div><h2>Record training data</h2><p>Each recording saves the heat picture and the motion sensor's readings together, already synced, in the format the model trains on.</p></div>
+        <div><h2>Record training data</h2><p>Each recording saves the thermal picture and the motion sensor's readings together, already synced, in the format the model trains on.</p></div>
         <div class="rec-total" id="rec-total"></div>
       </header>
       <div class="rec-layout">
@@ -360,7 +360,7 @@
           </div>
         </div>
         <aside class="studio" id="studio" data-phase="idle" aria-label="Recorder">
-          <div class="studio-preview"><canvas id="rec-thermal" width="640" height="480" aria-label="Live heat view"></canvas><span class="tag studio-act" id="rec-act">–</span></div>
+          <div class="studio-preview"><canvas id="rec-thermal" width="640" height="480" aria-label="Live thermal view"></canvas><span class="tag studio-act" id="rec-act">–</span></div>
           <div class="studio-body">
             <p class="studio-kicker" id="studio-kicker">Pick an activity</p>
             <h3 class="fit" id="studio-name">Nothing selected</h3>
@@ -399,7 +399,7 @@
             <button type="button" role="radio" aria-checked="false" data-src="webcam">32×24</button>
             <button type="button" role="radio" aria-checked="false" data-src="webcam80">80×62</button>
           </div>
-          <canvas class="mini-thermal" id="mini-thermal" width="640" height="480" aria-label="Small live heat view"></canvas>
+          <canvas class="mini-thermal" id="mini-thermal" width="640" height="480" aria-label="Small live thermal view"></canvas>
           <dl class="facts" id="dev-thermal-facts"></dl>
           <div class="hint" id="dev-thermal-hint" hidden></div>
         </article>
@@ -414,10 +414,10 @@
           <dl class="facts" id="dev-voice-facts"></dl>
           <div class="hint hint-quiet" id="dev-voice-hint" hidden></div>
         </article>
-        <article class="device spot zones" id="dev-zones" data-cap="configure room_settings" aria-labelledby="zones-title">
+        <article class="device spot zones" id="dev-zones" data-setting="rest_zones" aria-labelledby="zones-title">
           <div class="zones-view">
-            <canvas id="zone-canvas" aria-label="The heat view of the room. Drag across it to mark a bed or sofa."></canvas>
-            <p class="zones-tip" id="zone-tip">Drag across the heat view to mark a bed or sofa</p>
+            <canvas id="zone-canvas" aria-label="The thermal view of the room. Drag across it to mark a bed or sofa."></canvas>
+            <p class="zones-tip" id="zone-tip">Drag across the thermal view to mark a bed or sofa</p>
           </div>
           <div class="zones-side">
             <header><svg class="dev-icon"><use href="#i-bed"/></svg><div><h3 id="zones-title">Beds and sofas</h3><p class="dev-state" id="zones-state">None marked</p></div></header>
@@ -524,7 +524,7 @@
       </section>
 
       <section class="ai-results">
-        <header class="sec-head"><div><h3>How they compare</h3><p>Same training data, same test people, for all three.</p></div></header>
+        <header class="sec-head"><div><h3>How they compare</h3><p>Same training data and the same test people for every model.</p></div></header>
         <div class="seg" role="tablist" id="ai-img-tabs"></div>
         <figure class="ai-figure"><img id="ai-img" alt="" loading="lazy"><figcaption id="ai-img-cap"></figcaption></figure>
       </section>
@@ -535,9 +535,9 @@
       </section>
     </section>
 
-    <section class="view" id="view-people" aria-label="People" hidden>
+    <section class="view" id="view-users" aria-label="Users" hidden>
       <header class="view-head">
-        <div><h2>People</h2><p id="people-intro">Who can sign in, and what each of them can see and do.</p></div>
+        <div><h2>Users</h2><p id="people-intro">Who can sign in, and what each of them can see and do.</p></div>
         <div class="head-actions">
           <button class="btn btn-quiet" id="add-person" type="button" title="Make the account yourself and give them a temporary password"><svg><use href="#i-key"/></svg>Add account</button>
           <button class="btn btn-primary" data-invite type="button"><svg><use href="#i-send"/></svg>Invite</button>
@@ -553,10 +553,10 @@
           </dl>
           <dl class="role-key" data-care="home">
             <div><dt>Family</dt><dd>Everyone is alerted the moment a fall is detected, and anyone can respond.</dd></div>
-            <div><dt>Main account</dt><dd>You, the one who set it up: also manages people, settings and devices.</dd></div>
+            <div><dt>Main account</dt><dd>You, the one who set it up: also manages users, settings and devices.</dd></div>
           </dl>
           <div class="people-tools" id="people-tools" hidden>
-            <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><span class="sr">Search people</span><input type="search" id="people-q" placeholder="Search by name, username or phone" autocomplete="off" enterkeyhint="search"></label>
+            <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><span class="sr">Search users</span><input type="search" id="people-q" placeholder="Search by name, username or phone" autocomplete="off" enterkeyhint="search"></label>
             <div class="seg" role="radiogroup" aria-label="Show" id="people-filter">
               <button type="button" role="radio" aria-checked="true" data-f="all">Everyone</button>
               <button type="button" role="radio" aria-checked="false" data-f="duty" data-care="centre">On duty</button>
@@ -582,8 +582,8 @@
               <small class="err" data-err="role"></small>
             </div>
             <label class="field"><span id="pp-rel-label">Relationship <em>optional</em></span><input name="relationship" maxlength="30" autocomplete="off" placeholder="Type it" data-picks=""></label>
-            <label class="field"><span>Phone <em>optional</em></span><input name="phone" maxlength="24" inputmode="tel" autocomplete="off" placeholder="e.g. 012-345 6789"><small>Shown to the family and on the alert screen, so people know who to call.</small><small class="err" data-err="phone"></small></label>
-            <label class="field"><span>Email <em>optional</em></span><input name="email" type="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false"><small>Lets them reset their own password if they forget it.</small><small class="err" data-err="email"></small></label>
+            <label class="field"><span>Phone <em>optional</em></span><input name="phone" maxlength="24" inputmode="tel" autocomplete="off" placeholder="e.g. 012-345 6789"><small>Shown to the family and on the alert screen, so whoever responds knows who to call.</small><small class="err" data-err="phone"></small></label>
+            <label class="field"><span>Email <em>optional</em></span><input name="email" type="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false"><small class="err" data-err="email"></small></label>
             <label class="switch" id="pp-active"><input type="checkbox" name="active" role="switch" checked><span class="switch-ui" aria-hidden="true"></span><span><b>Can sign in</b><small>Turn off to block the account straight away. Nothing is deleted.</small></span></label>
             <small class="err" data-err="active"></small>
             <div class="temp-pw" id="pp-temp" hidden></div>
@@ -620,19 +620,19 @@
       <form class="settings" id="settings-form" novalidate>
         <fieldset class="spot" id="set-room" data-cap="configure room_settings">
           <legend>Who and where</legend>
-          <label class="field" data-care="centre"><span>Care centre name <em>optional</em></span><input name="place_name" maxlength="60" autocomplete="off" placeholder="e.g. Sunrise Care Home"><small>Shown to families when they open an invite.</small></label>
-          <label class="field"><span>Room name</span><input name="room_name" maxlength="40" required autocomplete="off" placeholder="Type the room"><small class="err" data-err="room_name"></small></label>
-          <label class="field"><span>Name of the person being monitored <em>optional</em></span><input name="person_name" maxlength="40" autocomplete="off" placeholder="e.g. Grandma"><small>Used in messages such as “Grandma is resting”.</small></label>
+          <label class="field" data-care="centre" data-setting="place_name"><span>Care centre name <em>optional</em></span><input name="place_name" maxlength="60" autocomplete="off" placeholder="e.g. Sunrise Care Home"><small>Shown to families when they open an invite.</small></label>
+          <label class="field" data-setting="room_name"><span>Room name</span><input name="room_name" maxlength="40" required autocomplete="off" placeholder="Type the room"><small class="err" data-err="room_name"></small></label>
+          <label class="field" data-setting="person_name"><span>Name of the person being monitored <em>optional</em></span><input name="person_name" maxlength="40" autocomplete="off" placeholder="e.g. Grandma"><small>Used in messages such as “Grandma is resting”.</small></label>
         </fieldset>
         <fieldset class="spot" id="set-alerts" data-cap="configure room_settings">
           <legend>Fall alerts</legend>
-          <div class="field">
+          <div class="field" data-setting="verification_sec">
             <span id="lbl-verify">Countdown before the alarm</span>
             <div class="choice choice-grid" role="radiogroup" aria-labelledby="lbl-verify" aria-describedby="verify-help" id="verify-choice"></div>
             <small id="verify-help">After a possible fall, how long they get to stand back up before the alarm goes off. Kinemera keeps watching after the alarm too, so whoever responds can see if they're back on their feet.</small>
             <small class="err" data-err="verification_sec"></small>
           </div>
-          <div class="field">
+          <div class="field" data-setting="sensitivity">
             <span id="lbl-sens">Impact sensitivity</span>
             <div class="choice choice-row" role="radiogroup" aria-labelledby="lbl-sens">
               <label><input type="radio" name="sensitivity" value="low"><span><b>Low</b>Only hard impacts. Fewer false alarms.</span></label>
@@ -640,14 +640,21 @@
               <label><input type="radio" name="sensitivity" value="high"><span><b>High</b>Also catches softer falls. More false alarms.</span></label>
             </div>
           </div>
-          <label class="switch" id="voice-field"><input type="checkbox" name="voice_checkin" role="switch" checked><span class="switch-ui" aria-hidden="true"></span>
+          <label class="switch" id="voice-field" data-setting="voice_checkin"><input type="checkbox" name="voice_checkin" role="switch" checked><span class="switch-ui" aria-hidden="true"></span>
             <span><b>Voice check-in</b><small>When a fall is suspected, the room speaker asks if they're okay and tells them help is coming. The microphone is only on while it asks, and no sound is kept, only their answer.</small>
               <small class="voice-why" id="voice-why" hidden></small></span></label>
+          <div class="field voice-pick" id="voice-pick" data-setting="voice" hidden>
+            <span id="lbl-voice">Voice</span>
+            <div class="choice choice-row" role="radiogroup" aria-labelledby="lbl-voice" id="voice-choice"></div>
+            <div class="btn-row"><button class="btn btn-quiet btn-sm" type="button" id="voice-play"><svg><use href="#i-volume"/></svg>Play a sample</button></div>
+            <small>The sample plays here, on this device. During a fall, the voice comes from the room speaker.</small>
+            <small class="err" data-err="voice"></small>
+          </div>
         </fieldset>
         <fieldset class="spot" id="set-wellbeing" data-cap="configure room_settings">
           <legend>Wellbeing checks</legend>
-          <p class="field-help">Gentle alerts for things that aren't a fall. They go to the same people as a fall, without the alarm.</p>
-          <div class="field">
+          <p class="field-help">Gentle alerts for things that aren't a fall. They go to the same users as a fall, without the alarm.</p>
+          <div class="field" data-setting="still_alert_hours">
             <span id="lbl-still">No movement during the day</span>
             <div class="choice choice-grid" role="radiogroup" aria-labelledby="lbl-still" aria-describedby="still-help">
               <label><input type="radio" name="still_alert_hours" value="0"><span><b>Off</b>Don't check</span></label>
@@ -657,7 +664,7 @@
             </div>
             <small id="still-help">Between 7 am and 10 pm, when they're in the room but haven't moved for this long. Naps on a marked bed don't count.</small>
           </div>
-          <div class="field">
+          <div class="field" data-setting="bed_alert_min">
             <span id="lbl-bed">Out of bed at night</span>
             <div class="choice choice-grid" role="radiogroup" aria-labelledby="lbl-bed" aria-describedby="bed-help">
               <label><input type="radio" name="bed_alert_min" value="0"><span><b>Off</b>Don't check</span></label>
@@ -684,7 +691,7 @@
             <li><b>Every caregiver</b><span id="chain-all">If no one responds in 2 min</span></li>
             <li><b>Family</b><span>Told once a caregiver has checked: urgently if it was a real fall, in the care log if it was a false alarm</span></li>
           </ol>
-          <div class="field">
+          <div class="field" data-setting="escalate_after_sec">
             <span id="lbl-esc">Alert every caregiver if no one responds within</span>
             <div class="range-row"><input type="range" name="escalate_after_sec" min="30" max="900" step="30" aria-labelledby="lbl-esc"><output id="esc-out">2 min</output></div>
             <small class="err" data-err="escalate_after_sec"></small>
@@ -692,11 +699,11 @@
         </fieldset>
         <fieldset class="spot" id="set-sos" data-cap="configure">
           <legend>In an emergency</legend>
-          <p class="field-help" id="sos-help">Shown on the alert screen, so whoever responds can call for help in one tap and tell the ambulance what it needs to know. Only the people who respond or look after them can see it.</p>
-          <label class="field"><span>Emergency number</span><input name="emergency_number" maxlength="20" inputmode="tel" autocomplete="off" placeholder="Type the number" data-picks="999|112"><small class="err" data-err="emergency_number"></small></label>
-          <label class="field"><span>Where to send help <em>optional</em></span><textarea name="address" rows="2" maxlength="200" autocomplete="off"></textarea><small>The address, which floor, and how to get in.</small><small class="err" data-err="address"></small></label>
-          <label class="field"><span>Health information <em>optional</em></span><textarea name="medical_info" rows="3" maxlength="600" autocomplete="off" placeholder="e.g. Takes warfarin. Allergic to penicillin." data-picks-add="Diabetic|High blood pressure|Heart condition|Takes blood thinners|Dementia|Uses a walking aid|Hard of hearing"></textarea><small>Tap what applies, then add medicines and allergies: the first things paramedics ask.</small><small class="err" data-err="medical_info"></small></label>
-          <label class="field"><span>Doctor or clinic <em>optional</em></span><input name="doctor" maxlength="120" autocomplete="off" placeholder="e.g. Dr Lim, Klinik Melati, 03-1234 5678"><small class="err" data-err="doctor"></small></label>
+          <p class="field-help" id="sos-help">Shown on the alert screen, so whoever responds can call for help in one tap and tell the ambulance what it needs to know. Only the users who respond or look after them can see it.</p>
+          <label class="field" data-setting="emergency_number"><span>Emergency number</span><input name="emergency_number" maxlength="20" inputmode="tel" autocomplete="off" placeholder="Type the number" data-picks="999|112"><small class="err" data-err="emergency_number"></small></label>
+          <label class="field" data-setting="address"><span>Where to send help <em>optional</em></span><textarea name="address" rows="2" maxlength="200" autocomplete="off"></textarea><small>The address, which floor, and how to get in.</small><small class="err" data-err="address"></small></label>
+          <label class="field" data-setting="medical_info"><span>Health information <em>optional</em></span><textarea name="medical_info" rows="3" maxlength="600" autocomplete="off" placeholder="e.g. Takes warfarin. Allergic to penicillin." data-picks-add="Diabetic|High blood pressure|Heart condition|Takes blood thinners|Dementia|Uses a walking aid|Hard of hearing"></textarea><small>Tap what applies, then add medicines and allergies: the first things paramedics ask.</small><small class="err" data-err="medical_info"></small></label>
+          <label class="field" data-setting="doctor"><span>Doctor or clinic <em>optional</em></span><input name="doctor" maxlength="120" autocomplete="off" placeholder="e.g. Dr Lim, Klinik Melati, 03-1234 5678"><small class="err" data-err="doctor"></small></label>
         </fieldset>
         <fieldset class="spot" id="set-test" data-cap="test_alert">
           <legend>Try it</legend>
@@ -716,6 +723,11 @@
             </div>
           </div>
           <label class="switch" data-cap="respond family_alerts"><input type="checkbox" id="sound-local" role="switch" checked><span class="switch-ui" aria-hidden="true"></span><span><b>Play a sound when a fall is confirmed</b><small>Only on this phone or computer. Repeats until someone responds.</small></span></label>
+          <div class="field alarm-pick" data-cap="respond family_alerts">
+            <span id="lbl-alarm">Alarm sound</span>
+            <div class="choice choice-row" role="radiogroup" aria-labelledby="lbl-alarm" id="alarm-choice"></div>
+            <small>Only on this phone or computer. Choose one to hear it.</small>
+          </div>
           <div class="btn-row" data-cap="respond family_alerts"><button type="button" class="btn btn-quiet" id="test-sound">Play test sound</button><button type="button" class="btn btn-quiet" id="notify-btn">Allow notifications</button></div>
           <small class="note" id="notify-state" data-cap="respond family_alerts"></small>
           <div class="btn-row"><button class="btn btn-quiet" type="button" id="signout-2"><svg><use href="#i-logout"/></svg>Sign out of this device</button></div>
@@ -724,7 +736,7 @@
           <legend>Your details</legend>
           <label class="field"><span>Name</span><input name="name" maxlength="40" autocomplete="name" required><small class="err" data-err="name"></small></label>
           <label class="field"><span>Phone <em>optional</em></span><input name="phone" maxlength="24" inputmode="tel" autocomplete="tel"><small id="phone-help">Shown to the care team and family, so they know how to reach you.</small><small class="err" data-err="phone"></small></label>
-          <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false"><small id="email-help">Only for resetting your password if you forget it.</small><small class="err" data-err="email"></small></label>
+          <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false"><small class="err" data-err="email"></small></label>
           <div class="btn-row"><button class="btn btn-primary" type="submit" id="details-save" disabled>Save details</button><span class="dirty" id="details-dirty" hidden>Unsaved changes</span></div>
           <label class="switch"><input type="checkbox" id="tips-on" role="switch"><span class="switch-ui" aria-hidden="true"></span><span><b>Tips from Ember</b><small>The first time you open a page, Ember points out the most important thing on it. Never during an alert.</small></span></label>
         </fieldset>
@@ -732,7 +744,7 @@
           <legend>Password</legend>
           <label class="field"><span>Current password</span><span class="pw"><input name="current" type="password" autocomplete="current-password"><button type="button" class="pw-show" aria-label="Show password">Show</button></span><small class="err" data-err="current"></small></label>
           <label class="field"><span>New password</span><span class="pw"><input name="new" type="password" autocomplete="new-password"><button type="button" class="pw-show" aria-label="Show password">Show</button></span>
-            <ul class="rules" id="pw-rules" aria-label="Password rules"><li data-rule="len">8 or more characters</li><li data-rule="mix">Not only letters or only numbers</li></ul>
+            <ul class="rules" id="pw-rules" aria-label="Password requirements"><li data-rule="len">At least 8 characters</li><li data-rule="mix">A letter and a number or symbol</li></ul>
             <small>Other devices are signed out when you change it.</small><small class="err" data-err="new"></small></label>
           <div class="btn-row"><button class="btn btn-primary" type="button" id="pw-save" disabled>Change password</button></div>
         </fieldset>
@@ -802,7 +814,7 @@
   <a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg>Events</a>
   <a href="#/care" data-nav="care" data-cap="care_read"><svg><use href="#i-notebook"/></svg>Care</a>
   <a href="#/devices" data-nav="devices" data-cap="devices"><svg><use href="#i-devices"/></svg>Devices</a>
-  <a href="#/people" data-nav="people" data-cap="manage_users"><svg><use href="#i-users"/></svg>People</a>
+  <a href="#/users" data-nav="users" data-cap="manage_users"><svg><use href="#i-users"/></svg>Users</a>
   <a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg>Settings</a>
 </nav>
 
@@ -867,10 +879,11 @@
   </section>
 </dialog>
 
-<script>window.ME = {{ me|tojson }}; window.MODE = {{ mode|tojson }}; window.COUNTDOWNS = {{ countdowns|tojson }}; window.DEV = {{ dev|tojson }};</script>
+<script>window.ME = {{ me|tojson }}; window.MODE = {{ mode|tojson }}; window.COUNTDOWNS = {{ countdowns|tojson }}; window.DEV = {{ dev|tojson }}; window.SETTABLE = {{ settable|tojson }};</script>
 <script src="{{ asset('vendor/socket.io.min.js') }}"></script>
 <script src="{{ asset('vendor/qrcode.min.js') }}"></script>
 <script src="{{ asset('picks.js') }}"></script>
+<script src="{{ asset('password.js') }}"></script>
 <script src="{{ asset('app.js') }}"></script>
 <script src="{{ asset('guide.js') }}"></script>
 </body>

@@ -1,0 +1,10 @@
+﻿python :   File "<string>", line 6
+At line:1 char:302
++ ...  { $PSStyle.OutputRendering = 'PlainText' } catch {} } }; python -c "
++                                                               ~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (  File "<string>", line 6:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    rows=c.execute(" select id,ts,detector,outcome,after_fall from events where ts %s 2026-11-26
+                   ^
+SyntaxError: unterminated string literal (detected at line 6)

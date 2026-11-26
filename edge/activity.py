@@ -5,16 +5,16 @@ from collections import Counter, deque
 
 import numpy as np
 
-WALK_SPEED = 1.3        # thermal cells per second that counts as walking across the room
+WALK_SPEED = 1.3
 HOLD_SEC = 1.0
 
 
 class ActivityTracker:
     def __init__(self):
         self.lock = threading.Lock()
-        self.track = deque()            # (t, row, col, area) of the body centroid, last 3 s
-        self.acc = deque()              # (t, |a|) last 4 s, for step rhythm
-        self.raw = deque()              # (t, label) unsmoothed decisions, last ~1.5 s
+        self.track = deque()
+        self.acc = deque()
+        self.raw = deque()
         self.label, self.since = "away", time.time()
         self.evidence = {}
         self.posture = "none"
@@ -65,7 +65,7 @@ class ActivityTracker:
         x = np.interp(grid, t, m)
         x = (x - x.mean()) / (x.std() + 1e-9)
         ac = np.correlate(x, x, "full")[len(x) - 1:] / len(x)
-        lo, hi = int(50 / 3.0), int(50 / 1.2)          # step period 0.33 to 0.83 s
+        lo, hi = int(50 / 3.0), int(50 / 1.2)
         if hi >= len(ac):
             return moving, False, None
         lag = lo + int(np.argmax(ac[lo:hi]))
@@ -82,9 +82,9 @@ class ActivityTracker:
             raw = "bending" if (moving or speed > WALK_SPEED) else "sitting"
         elif p == "upright":
             raw = "walking" if (speed > WALK_SPEED or rhythm) else "standing"
-        elif p == "unclear":   # in view but too close / cut off: keep what it was, they're clearly there
+        elif p == "unclear":
             raw = "walking" if rhythm else (self.label if self.label not in ("away", "lying") else "standing")
-        else:   # not in the thermal view
+        else:
             raw = "walking" if rhythm else "away"
         self.raw.append((now, raw))
         while self.raw and self.raw[0][0] < now - 1.5:

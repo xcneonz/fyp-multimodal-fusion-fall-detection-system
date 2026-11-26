@@ -1,20 +1,7 @@
-"""
-Converts a dataset recorded or generated elsewhere into this project's trial format,
-so preprocessing/build_dataset.py can train on it next to our own recordings.
+"""Converts a dataset recorded or generated elsewhere into this project's trial format.
 
     python -m preprocessing.import_external <folder> --name friend_v1
     python -m preprocessing.import_external <folder> --name friend_v1 --check   (only report, write nothing)
-
-The folder holds one subfolder per trial. Two layouts are understood:
-  A) our spec (docs/fall-dataset-spec.html): thermal.npz (thermal_ts, thermal_data) or
-     thermal.csv (t, p0..p767), acc.csv (t,x,y,z), gyr.csv (t,x,y,z), optional metadata.json
-  B) the first synthetic sample: thermal.npz (temperature_c, timestamps_s),
-     imu.csv (timestamp_s, ax_m_s2, ay_m_s2, az_m_s2, ...), metadata.json
-
-Output: data/external/<name>/<label>_<subject>_<n>.npz with the usual keys
-(label, thermal_ts, thermal_data, acc_ts, acc_data, gyr_ts, gyr_data) plus
-participant, dataset, is_synthetic and split (train/test when the dataset says so).
-A missing gyroscope is stored as empty arrays; the model sees it as "no signal".
 """
 import argparse
 import csv
@@ -40,7 +27,7 @@ G = 9.80665
 
 def our_label(raw):
     raw = str(raw).strip().lower().replace(" ", "_").replace("-", "_")
-    raw = re.sub(r"(_rep)?_\d+$", "", raw)          # "fall_forward_003", "fall_forward_rep-01" -> "fall_forward"
+    raw = re.sub(r"(_rep)?_\d+$", "", raw)
     lab = LABEL_MAP.get(raw, raw)
     return lab if lab in ACTIVITY_LABELS else None
 
@@ -185,9 +172,9 @@ def main():
         if args.check:
             continue
         n_by[(label, subject)] = n_by.get((label, subject), 0) + 1
-        tmp = out_file.with_suffix(".tmp.npz")             # write then rename, so a stopped run never leaves half a file
+        tmp = out_file.with_suffix(".tmp.npz")
         np.savez_compressed(
-            tmp,                                          # named after its source folder, so --resume can skip it
+            tmp,
             label=np.array(label), trial=np.array(n_by[(label, subject)]),
             thermal_source=np.array(f"external:{args.name}"), dataset=np.array(args.name),
             participant=np.array(f"{args.name}:{subject}"), split=np.array(split),

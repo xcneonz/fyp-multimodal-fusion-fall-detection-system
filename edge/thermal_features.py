@@ -1,16 +1,16 @@
-"""Simple, explainable features from one 32x24 thermal frame: where the warm body is, how big it is, whether it looks upright or lying, and whether it's on one of the beds or sofas marked on the Devices page."""
+"""Simple features from one 32x24 thermal frame: where the body is, its posture, and the bed or sofa it's on."""
 import numpy as np
 
-MIN_AREA = 6          # cells; smaller warm spots are ignored (a mug, a lamp)
-WARM_ABOVE = 2.5      # deg C above the room's median counts as "body"
-ON_ZONE = 0.5         # this share of the body inside a marked bed or sofa = on it
+MIN_AREA = 6
+WARM_ABOVE = 2.5
+ON_ZONE = 0.5
 
 
-def _largest_blob(mask):
-    """4-connected flood fill, fine for 768 cells."""
+def _blobs(mask):
+    """Every warm shape, 4-connected."""
     rows, cols = mask.shape
     seen = np.zeros_like(mask, dtype=bool)
-    best = []
+    found = []
     for r0, c0 in zip(*np.nonzero(mask)):
         if seen[r0, c0]:
             continue
@@ -24,9 +24,8 @@ def _largest_blob(mask):
                 if 0 <= rr < rows and 0 <= cc < cols and mask[rr, cc] and not seen[rr, cc]:
                     seen[rr, cc] = True
                     stack.append((rr, cc))
-        if len(blob) > len(best):
-            best = blob
-    return best
+        found.append(blob)
+    return found
 
 
 def room_temp(frame):
@@ -36,7 +35,7 @@ def room_temp(frame):
 
 
 def on_zone(rs, cs, zones):
-    """The name of the marked bed or sofa most of the body is on, or None. zones: [{"name", "r0", "c0", "r1", "c1"}] in sensor cells, corners included."""
+    """The marked bed or sofa most of the body is on, or None."""
     best, share = None, ON_ZONE
     for z in zones or ():
         inside = np.mean((rs >= z["r0"]) & (rs <= z["r1"]) & (cs >= z["c0"]) & (cs <= z["c1"]))
@@ -45,14 +44,16 @@ def on_zone(rs, cs, zones):
     return best
 
 
-def extract(frame, zones=None):
+def extract(frame, zones=None, pick=None):
+    """pick(people) chooses the person wearing the motion sensor when more than one is in view; else the biggest."""
     ambient = room_temp(frame)
     mask = frame > ambient + WARM_ABOVE
-    blob = _largest_blob(mask)
+    people = [b for b in _blobs(mask) if len(b) >= MIN_AREA]
     out = {"ambient": round(ambient, 1), "peak": round(float(frame.max()), 1),
-           "present": False, "posture": "none", "bbox": None, "zone": None}
-    if len(blob) < MIN_AREA:
+           "present": False, "posture": "none", "bbox": None, "zone": None, "people": len(people)}
+    if not people:
         return out
+    blob = pick(people) if pick and len(people) > 1 else max(people, key=len)
 
     rs = np.array([p[0] for p in blob])
     cs = np.array([p[1] for p in blob])
@@ -70,14 +71,14 @@ def extract(frame, zones=None):
     elif aspect <= 0.8 or low_and_flat:
         posture = "lying"
     else:
-        posture = "low"           # sitting, bending, crouching
+        posture = "low"
     body_t = frame[rs, cs]
     out.update({
         "present": True,
         "posture": posture,
         "aspect": round(aspect, 2),
         "area": len(blob),
-        "bbox": [int(rs.min()), int(cs.min()), h, w],      # row, col, height, width
+        "bbox": [int(rs.min()), int(cs.min()), h, w],
         "centroid": [round(float(rs.mean()), 1), round(float(cs.mean()), 1)],
         "body_temp": round(float(np.percentile(body_t, 90)), 1),
         "zone": on_zone(rs, cs, zones),

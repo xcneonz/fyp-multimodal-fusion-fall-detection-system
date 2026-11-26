@@ -1,0 +1,146 @@
+{
+  "labels": [
+    "fall_forward",
+    "fall_backward",
+    "fall_side",
+    "fall_slow_collapse",
+    "sit_quickly",
+    "bend_pick_up",
+    "kneel",
+    "lie_down_deliberate",
+    "walking",
+    "running",
+    "stumble_recover",
+    "jump",
+    "sit_on_floor",
+    "standing"
+  ],
+  "description": "Random Forest on hand-crafted thermal + IMU features",
+  "trained_at": 1793133543.7326427,
+  "arch": 1,
+  "thermal_background": "per_frame_median",
+  "metrics": {
+    "accuracy": 0.6667738822772595,
+    "macro_f1": 0.6914329280843852,
+    "fall_sensitivity": 0.8948521358159912,
+    "fall_specificity": 0.9972677595628415,
+    "fall_precision": 0.9927095990279465,
+    "fall_f1": 0.9412442396313364,
+    "false_alarm_rate": 0.00273224043715847,
+    "tp": 817,
+    "fn": 96,
+    "tn": 2190,
+    "fp": 6,
+    "phone_off_sensitivity": 0.1774370208105148,
+    "phone_off_specificity": 0.9530965391621129,
+    "phone_off_f1": 0.27504244482173174,
+    "out_of_view_sensitivity": 0.9069003285870756,
+    "out_of_view_specificity": 0.9963570127504554,
+    "out_of_view_f1": 0.9468267581475128,
+    "train_seconds": 13.8,
+    "epochs": null,
+    "ms_per_window": 11.32,
+    "size_kb": 10468.2,
+    "parameters": 378908,
+    "val_score": 0.7700712135234142
+  },
+  "per_class": {
+    "fall_forward": {
+      "precision": 0.955,
+      "recall": 0.763,
+      "f1": 0.848,
+      "windows": 253
+    },
+    "fall_backward": {
+      "precision": 0.985,
+      "recall": 0.975,
+      "f1": 0.98,
+      "windows": 200
+    },
+    "fall_side": {
+      "precision": 0.737,
+      "recall": 0.711,
+      "f1": 0.724,
+      "windows": 232
+    },
+    "fall_slow_collapse": {
+      "precision": 0.694,
+      "recall": 0.754,
+      "f1": 0.723,
+      "windows": 228
+    },
+    "sit_quickly": {
+      "precision": 0.403,
+      "recall": 0.454,
+      "f1": 0.427,
+      "windows": 238
+    },
+    "bend_pick_up": {
+      "precision": 0.47,
+      "recall": 0.648,
+      "f1": 0.545,
+      "windows": 230
+    },
+    "kneel": {
+      "precision": 0.452,
+      "recall": 0.209,
+      "f1": 0.286,
+      "windows": 268
+    },
+    "lie_down_deliberate": {
+      "precision": 0.805,
+      "recall": 0.762,
+      "f1": 0.783,
+      "windows": 244
+    },
+    "walking": {
+      "precision": 0.554,
+      "recall": 0.964,
+      "f1": 0.704,
+      "windows": 197
+    },
+    "running": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "windows": 0
+    },
+    "stumble_recover": {
+      "precision": 0.87,
+      "recall": 0.952,
+      "f1": 0.909,
+      "windows": 21
+    },
+    "jump": {
+      "precision": 0.826,
+      "recall": 0.95,
+      "f1": 0.884,
+      "windows": 40
+    },
+    "sit_on_floor": {
+      "precision": 0.395,
+      "recall": 0.485,
+      "f1": 0.436,
+      "windows": 241
+    },
+    "standing": {
+      "precision": 0.822,
+      "recall": 0.675,
+      "f1": 0.741,
+      "windows": 717
+    }
+  },
+  "test_is_synthetic": true,
+  "test_people": [
+    "synth_v2:16",
+    "synth_v2:17",
+    "synth_v2:18",
+    "synth_v2:19",
+    "synth_v2:20"
+  ],
+  "trials": {
+    "train": 624,
+    "val": 96,
+    "test": 240
+  }
+}

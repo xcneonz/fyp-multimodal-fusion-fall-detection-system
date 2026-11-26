@@ -1,4 +1,4 @@
-"""Cuts sensor data into the 1-second windows the models read: WINDOW_FRAMES thermal frames plus the phone's IMU over the same time, resampled to IMU_SAMPLES_PER_WINDOW points."""
+"""Cuts sensor data into the 1-second windows the models read."""
 import numpy as np
 
 from config import IMU_SAMPLES_PER_WINDOW, IMU_STREAMS, THERMAL_COLS, THERMAL_ROWS, WINDOW_FRAMES, WINDOW_STRIDE
@@ -7,7 +7,7 @@ N_CHANNELS = sum(len(s["channels"]) for s in IMU_STREAMS.values())
 
 
 def to_model_grid(frames):
-    """The "model frame": a heat frame (rows, cols) or a stack of them (n, rows, cols) on the 32x24 grid the model, the fall detector and the wellbeing checks work on."""
+    """A frame (or stack of frames) on the 32x24 grid the model and detector use."""
     frames = np.asarray(frames, dtype=np.float32)
     if frames.shape[-2:] == (THERMAL_ROWS, THERMAL_COLS):
         return frames
@@ -44,7 +44,7 @@ def _resample_stream(ts, vals, target_grid):
 
 
 def window_end(thermal_ts, end):
-    """Where a window's IMU stops: the time of the frame after the window, or one frame interval after the last frame when the window ends the recording."""
+    """When a window's IMU stops: the next frame's time, or one frame later at the end."""
     if end < len(thermal_ts):
         return thermal_ts[end]
     t_last = thermal_ts[-1]
@@ -52,7 +52,7 @@ def window_end(thermal_ts, end):
 
 
 def imu_window(streams, t0, t_end, t_last):
-    """IMU samples with t0 <= t < t_end from each stream ({name: (sorted ts, vals)}), interpolated onto IMU_SAMPLES_PER_WINDOW points from t0 to t_last."""
+    """Each IMU stream between t0 and t_end, resampled to IMU_SAMPLES_PER_WINDOW points."""
     grid = np.linspace(t0, t_last, IMU_SAMPLES_PER_WINDOW)
     blocks = []
     for name in IMU_STREAMS:

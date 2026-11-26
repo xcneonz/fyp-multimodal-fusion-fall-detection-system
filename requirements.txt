@@ -10,3 +10,5 @@ scikit-learn
 pyttsx3
 vosk
 sounddevice
+# natural voices for the room speaker; the voices themselves: python -m piper.download_voices --download-dir models/piper en_GB-jenny_dioco-medium
+piper-tts

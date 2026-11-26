@@ -96,7 +96,7 @@ def split_trials(trials, val_frac=0.15, test_frac=0.15, seed=0):
     return train, val, test
 
 
-STANDING_KEEP = 3        # keep 1 in 3 "standing" windows, so standing doesn't swamp the other activities
+STANDING_KEEP = 3
 
 
 def window_labels(npz, label, n):
@@ -119,11 +119,16 @@ def window_labels(npz, label, n):
     for k in range(n):
         overlap = min(w1[k], a1) - max(w0[k], a0)
         if overlap >= 0.25 or (w0[k] >= a0 and w1[k] <= a1):
-            out[k] = LABEL_TO_IDX[label]                       # the action itself
+            out[k] = LABEL_TO_IDX[label]
         elif w1[k] < a0:
-            out[k] = standing if k % STANDING_KEEP == 0 else -1 # waiting to start
+            out[k] = standing if k % STANDING_KEEP == 0 else -1
         elif w0[k] > a1:
             out[k] = LABEL_TO_IDX[label] if stays else (standing if k % STANDING_KEEP == 0 else -1)
+    rec = float(npz["recover_onset"]) if "recover_onset" in npz.files else float("nan")
+    if np.isfinite(rec):
+        for k in range(n):
+            if w1[k] >= rec:
+                out[k] = standing if (w0[k] > rec + 2.6 and k % STANDING_KEEP == 0) else -1
     return out
 
 

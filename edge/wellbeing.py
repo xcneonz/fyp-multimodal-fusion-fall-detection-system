@@ -1,8 +1,8 @@
 """Wellbeing checks: the gentle alerts that aren't falls (Settings > Wellbeing checks)."""
 import time
 
-DAY = (7, 22)                 # daytime hours: the no-movement check runs, the out-of-bed check doesn't
-BED_LEFT_SEC = 60             # out of bed this long before it counts (sitting up, turning over and settling don't)
+DAY = (7, 22)
+BED_LEFT_SEC = 60
 
 
 def hour_of(ts):
@@ -21,14 +21,14 @@ def is_bed(zone):
 class Wellbeing:
     def __init__(self, get_settings, raise_notice, end_notice):
         self.get = get_settings
-        self.raise_notice = raise_notice        # (kind, since) -> notice id
-        self.end_notice = end_notice            # (notice id, how) -> None
-        self.last_move = None                   # last time they moved, or were out of view
-        self.last_bed = None                    # last time they were seen in a marked bed
-        self.open = {}                          # kind -> notice id, while a notice is open
+        self.raise_notice = raise_notice
+        self.end_notice = end_notice
+        self.last_move = None
+        self.last_bed = None
+        self.open = {}
 
     def tick(self, now, label, moving, present, posture, zone):
-        """Once a second. label: the activity readout (walking, sitting...). moving: the worn sensor feels movement. present: someone is in the heat sensor's view. posture/zone: from the heat sensor."""
+        """Called once a second with the latest activity, movement and posture."""
         s = self.get()
         in_bed = is_bed(zone) and posture in ("lying", "low")
         if self.last_move is None or label in ("walking", "bending") or moving or not present or in_bed or not is_day(now):
@@ -52,7 +52,7 @@ class Wellbeing:
         if kind == "still":
             self.last_move = now
         elif kind == "bed":
-            self.last_bed = None                # raised again only after they've been back to bed and got up again
+            self.last_bed = None
 
     def _end(self, kind, how):
         nid = self.open.pop(kind, None)

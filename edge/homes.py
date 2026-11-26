@@ -8,7 +8,7 @@ from edge.db import _conn, _lock
 from edge.kit import CODE_DIGITS, ID_CHARS, clean
 
 OWN = ("person_name", "room_name", "verification_sec", "sensitivity", "rest_zones", "emergency_number", "address",
-       "medical_info", "doctor", "still_alert_hours", "bed_alert_min", "voice_checkin")
+       "medical_info", "doctor", "still_alert_hours", "bed_alert_min", "voice_checkin", "voice")
 
 
 def init():
@@ -62,7 +62,7 @@ def by_code(code):
         return None
     with _lock, _conn() as c:
         rows = c.execute("SELECT * FROM homes").fetchall()
-    for r in rows:                                   # compared in constant time, like the hub's own code
+    for r in rows:
         if hmac.compare_digest(code, r["setup_code"]):
             return _public(r)
     return None

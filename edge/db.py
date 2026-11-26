@@ -10,31 +10,32 @@ from config import DB_PATH, DEFAULT_SETTINGS as _BASE_SETTINGS, THERMAL_SOURCE
 
 DEFAULT_SETTINGS = {
     **_BASE_SETTINGS,
-    "escalate_after_sec": 120,     # no response from the caregivers on duty this long -> every caregiver is alerted
+    "escalate_after_sec": 120,
     "thermal_source": THERMAL_SOURCE,
-    "detector_mode": "ai",              # "ai" = the trained model starts fall checks, "rules" = the old rules
-    "ai_threshold": 0.6,                # how sure the model must be (fall probability) before a check starts
+    "detector_mode": "ai",
+    "ai_threshold": 0.6,
     "care_mode": "centre",
-    "place_name": "",                   # the care centre's name (empty at home)
-    "rest_zones": [],                   # [{"name": "Bed", "r0", "c0", "r1", "c1"}] in sensor cells
+    "place_name": "",
+    "rest_zones": [],
     "emergency_number": "999",
-    "address": "",                      # where help should go: address, floor, how to get in
-    "medical_info": "",                 # conditions, medicines, allergies
-    "doctor": "",                       # their doctor or clinic, with a phone number
-    "still_alert_hours": 3,             # in view but no movement for this long, during the day
-    "bed_alert_min": 0,                 # out of a marked bed this long, at night
-    "voice_checkin": True,              # the room speaker asks if they're okay during an alert (edge/voice.py)
+    "address": "",
+    "medical_info": "",
+    "doctor": "",
+    "still_alert_hours": 3,
+    "bed_alert_min": 0,
+    "voice_checkin": True,
+    "voice": "jenny",
     "sensors_at": None,
 }
 PRIVATE_SETTINGS = ("address", "medical_info", "doctor")
 RETIRED_SETTINGS = ("escalate_if_no_duty",)
 
 _lock = threading.Lock()
-here = {"home": None}                  # where the sensors are right now (set by the dashboard)
+here = {"home": None}
 
 VERIFYING, CONFIRMED, ACKNOWLEDGED, RECOVERED, CANCELLED, INTERRUPTED = (
     "verifying", "confirmed", "acknowledged", "recovered", "cancelled", "interrupted")
-REAL_FALL, FALSE_ALARM = "fall", "false_alarm"      # what the responder found (events.outcome)
+REAL_FALL, FALSE_ALARM = "fall", "false_alarm"
 
 
 def _conn():
@@ -78,10 +79,10 @@ def init_db():
         for col, kind in (("after_fall", "TEXT"), ("posture", "TEXT"), ("resolved_ts", "REAL"),
                           ("responder", "TEXT"), ("escalated_ts", "REAL"), ("escalate_reason", "TEXT"),
                           ("outcome", "TEXT"), ("outcome_ts", "REAL"), ("outcome_by", "TEXT"),
-                          ("voice", "TEXT")):           # the voice check-in's answers and quick messages, a JSON list
+                          ("voice", "TEXT")):
             if col not in cols:
                 c.execute(f"ALTER TABLE events ADD COLUMN {col} {kind}")
-        for table in ("events", "notices", "activity", "activity_state"):      # the place it happened in
+        for table in ("events", "notices", "activity", "activity_state"):
             if "home_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN home_id INTEGER")
         c.execute("UPDATE events SET status = ?, resolved_ts = COALESCE(resolved_ts, ts) "
@@ -120,7 +121,7 @@ def update_event(event_id, status, after_fall=None, posture=None, responder=None
 
 
 def set_outcome(event_id, outcome, by):
-    """What the responder found. resolved_ts stays the response time. False if it was already recorded."""
+    """What the responder found."""
     with _lock, _conn() as c:
         return c.execute("UPDATE events SET outcome = ?, outcome_ts = ?, outcome_by = ? WHERE id = ? AND outcome IS NULL",
                          (outcome, time.time(), by, event_id)).rowcount > 0

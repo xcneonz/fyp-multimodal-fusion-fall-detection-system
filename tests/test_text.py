@@ -1,5 +1,4 @@
-"""Checks on the pages' own code and wording that need no browser: requests only the right accounts make, and words
-that must never reach the people using Kinemera. python tests/test_text.py"""
+"""Checks on the pages' own code and wording that need no browser: requests only the right accounts make."""
 import re
 import sys
 from pathlib import Path
@@ -35,7 +34,7 @@ def said(src):
 
 
 for name, src in PAGES.items():
-    words = re.sub(r"simulate_fall|voice_simulate|Simulate: ", "", said(src))   # event names, and the voice check-in's --dev-only test buttons
+    words = re.sub(r"simulate_fall|voice_simulate|Simulate: ", "", said(src))
     ok(not re.search(r"[Ss]imulat", words), f"{name}: never says simulated (test readings are called test data)")
     ok(not re.search(r"\b(she|her|he|him|his)\b", words, re.I), f"{name}: no he or she for the person being looked after")
 ok(not re.search(r"\b(she|her)\b", " ".join(x for t in strings(APP_PY) for x in t if x)), "app.py: no he or she in what the hub writes")

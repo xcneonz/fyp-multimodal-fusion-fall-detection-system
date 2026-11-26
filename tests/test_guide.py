@@ -1,5 +1,4 @@
-"""The guided setup (progress that's saved, resumed and skipped, and each step's check) and Ember's tips, which never
-show while an alert is open. Runs in a throwaway installation through tests/run_tests.py: python tests/test_guide.py home|centre"""
+"""The guided setup (progress that's saved, resumed and skipped, and each step's check) and Ember's tips."""
 import os
 import sys
 import time
@@ -54,14 +53,12 @@ def sensors(thermal=None, acc=None, moved=None, features=None):
 
 STANDING = {"present": True, "posture": "upright", "bbox": [4, 12, 16, 4], "zone": None}
 
-# --- sign up: the main account at home, or the care centre's admin
 main = client()
 r = main.post("/api/setup", json={"care_mode": MODE, "setup_code": kit.label()["setup_code"], "name": "Aisha Rahman", "email": "aisha@example.com",
                                   "username": "aisha", "password": "kinemera-2026", "person_name": "Grandma", "room_name": "Bedroom",
                                   "place_name": "Sunrise" if MODE == "centre" else ""}, headers=H)
 ok(r.status_code == 200, f"{MODE}: signed up")
 
-# --- the steps, and where a new setup starts
 code, p = get(main, "/api/guide/setup")
 want = list(guide.HOME_STEPS if MODE == "home" else guide.CENTRE_STEPS)
 ok(code == 200 and p["steps"] == want, f"{MODE}: the setup has the right steps ({len(want)})")
@@ -74,7 +71,6 @@ ok("family" in want if MODE == "home" else ("caregivers" in want and "escalation
 ok(all(check(main, k)["ok"] for k in ("box", "hub", "card")), "steps 1 to 3 are done the moment they're shown")
 ok(post(main, "/api/guide/setup", {"skip": "box"})[0] == 400, "what's in the box can't be skipped: there's nothing to do")
 
-# --- the thermal sensor and what it sees
 sensors()
 c = check(main, "sensor")
 ok(not c["ok"] and "No thermal sensor" in c["say"] and c["fix"], "no frames: the step says no thermal sensor is connected yet, and how to fix it")
@@ -98,7 +94,6 @@ ok(code == 200 and "sensor" in p["done"] and p["at"] == "aim", "a passed step is
 code, p = post(main, "/api/guide/setup", {"done": "aim"})
 ok(code == 200 and p["at"] == "motion", "the aim step is saved")
 
-# --- the motion sensor: test data never counts, except in --dev, where it's marked as simulated
 sensors(thermal=time.time(), acc=time.time(), moved=time.time(), features=STANDING)
 A.config.DEV = False
 c = check(main, "motion")
@@ -117,7 +112,6 @@ sensors(thermal=time.time(), acc=None, features=STANDING)
 ok("isn't sending" in check(main, "motion")["say"], "a motion sensor that's gone quiet says so")
 A.config.USE_MOCK_IMU = True
 
-# --- skipping, and picking it up again on another device
 code, p = post(main, "/api/guide/setup", {"skip": "motion"})
 ok(code == 200 and "motion" in p["skipped"] and p["at"] == "zones", "a skipped step is kept as skipped, and the setup moves on")
 code, p = post(main, "/api/guide/setup", {"skip": "zones"})
@@ -136,7 +130,6 @@ ok(check(main, "zones")["ok"], "a marked bed passes the zones step")
 code, p = post(main, "/api/guide/setup", {"done": "zones"})
 ok("zones" in p["done"] and "zones" not in p["skipped"], "a skipped step done later is no longer skipped")
 
-# --- the emergency details, the invites, the escalation time
 ok(not check(main, "emergency")["ok"], "no address yet: the emergency step isn't done")
 post(main, "/api/guide/setup", {"go": "motion"})
 ok(post(main, "/api/settings", {"address": "12 Jalan Mawar, Taman Melati"})[0] == 200, "the address is saved")
@@ -150,21 +143,18 @@ ok(code == 200 and check(main, people)["ok"], f"an invite passes the {people} st
 if MODE == "centre":
     ok(check(main, "escalation")["ok"], "the escalation time always has a value, so the step can be confirmed")
 
-# --- the test alert: sent, and someone answered it
 ok(not check(main, "test")["ok"] and "No test alert" in check(main, "test")["say"], "no test alert yet")
 eid = db.log_event("Bedroom", 18.0, "test")
 ok(not check(main, "test")["ok"] and "Waiting" in check(main, "test")["say"], "a test alert nobody answered isn't enough")
 db.update_event(eid, db.ACKNOWLEDGED, responder="Omar")
 ok(check(main, "test")["ok"], "someone answered the test alert: the step passes")
 
-# --- finishing, and opening it again
 code, p = post(main, "/api/guide/setup", {"finish": True})
 ok(code == 200 and p["finished"], "the setup can be finished with steps left (they stay on Home)")
 ok(guide.is_welcomed(users.by_username("aisha")["id"]), "finishing the setup counts as the main account's welcome")
 code, p = post(main, "/api/guide/setup", {"reopen": True, "go": "motion"})
 ok(not p["finished"] and p["at"] == "motion", "the setup can be opened again from Home or Help")
 
-# --- who can see the setup
 helper = client()
 if MODE == "home":
     j = helper.post("/api/join", json={"code": inv["code"], "name": "Omar", "email": "omar@example.com", "username": "omar", "password": "omar-pass-1"}, headers=H)
@@ -174,7 +164,6 @@ ok(j.status_code == 200, "the invited person joins")
 ok(get(helper, "/api/guide/setup")[0] == 403 and get(helper, "/api/guide/check/sensor")[0] == 403
    and post(helper, "/api/guide/setup", {"skip": "test"})[0] == 403, "only whoever can change settings sees or changes the setup")
 
-# --- Ember's tips: on by default for families, the first week for caregivers and admins, never during an alert
 def tip(c, page):
     return get(c, f"/api/guide/tip?page={page}")[1]
 
@@ -186,7 +175,7 @@ w = helper_tip["welcome"]
 ok(w and 1 <= len(w) <= 3, "a first sign-in gets a short welcome, three cards at most")
 ok(tip(main, "monitor")["welcome"] is None, "whoever set it up isn't welcomed again: the setup was their welcome")
 
-A.detector.simulate()                              # an alert opens
+A.detector.simulate()
 t = tip(main, "monitor")
 ok(t["tip"] is None and t["welcome"] is None and t["paused"], "while an alert is open, Ember shows no tip")
 t = tip(helper, "events")

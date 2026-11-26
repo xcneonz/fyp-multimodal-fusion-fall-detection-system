@@ -5,7 +5,7 @@ import numpy as np
 def fit_stats(X_thermal, X_imu):
     import warnings
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)    # a channel with no data at all (no gyroscope)
+        warnings.simplefilter("ignore", RuntimeWarning)
         imu_mean = np.nanmean(X_imu, axis=(0, 1))
         imu_std = np.nanstd(X_imu, axis=(0, 1)) + 1e-6
     return {

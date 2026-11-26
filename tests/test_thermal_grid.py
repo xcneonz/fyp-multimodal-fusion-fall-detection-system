@@ -23,7 +23,7 @@ ok(to_model_grid(big).shape == (24, 32), "an 80x62 frame becomes 24x32")
 ok(to_model_grid(np.stack([big] * 5)).shape == (5, 24, 32), "a stack of 80x62 frames becomes (n, 24, 32)")
 small = scene(24, 32, (0.2, 0.4, 0.9, 0.55))
 ok(to_model_grid(small) is not None and np.array_equal(to_model_grid(small), small), "a 32x24 frame comes back unchanged")
-checker = (np.indices((62, 80)).sum(axis=0) % 2).astype(np.float32)          # 0,1,0,1... a skip would keep 0s or 1s
+checker = (np.indices((62, 80)).sum(axis=0) % 2).astype(np.float32)
 red = to_model_grid(checker)
 ok(np.all(np.abs(red - 0.5) < 0.12), f"it averages rather than skips (checkerboard -> {red.min():.2f}..{red.max():.2f}, about 0.5)")
 rng = np.random.default_rng(1)
@@ -37,9 +37,9 @@ for name, body in (("standing", (0.15, 0.42, 0.9, 0.55)), ("lying", (0.75, 0.2, 
     b = thermal_features.extract(scene(24, 32, body))
     ok(a["posture"] == b["posture"] and a["present"], f"{name}: the 80x62 sensor reduced to 32x24 reads '{a['posture']}', like the 32x24 sensor")
 
-bed = [{"name": "Bed", "r0": 16, "c0": 4, "r1": 22, "c1": 20}]              # marked once, in 32x24 cells
-on_bed = (0.72, 0.18, 0.9, 0.6)                                             # lying across that area, as a fraction of the view
-off_bed = (0.72, 0.68, 0.9, 0.97)                                           # lying on the floor to the right of it
+bed = [{"name": "Bed", "r0": 16, "c0": 4, "r1": 22, "c1": 20}]
+on_bed = (0.72, 0.18, 0.9, 0.6)
+off_bed = (0.72, 0.68, 0.9, 0.97)
 ok(thermal_features.extract(to_model_grid(scene(62, 80, on_bed)), bed)["zone"] == "Bed"
    and thermal_features.extract(scene(24, 32, on_bed), bed)["zone"] == "Bed", "a bed marked once catches someone on it with either sensor")
 ok(thermal_features.extract(to_model_grid(scene(62, 80, off_bed)), bed)["zone"] is None
@@ -77,6 +77,7 @@ class _FakeCam:
     def __init__(self, *a): pass
     def isOpened(self): return True
     def set(self, *a): pass
+    def read(self): return True, np.zeros((480, 640, 3), np.uint8)
     def release(self): pass
 import cv2
 real_cap, real_seg = cv2.VideoCapture, T._Segmenter
@@ -95,16 +96,16 @@ try:
     ok(abs(room32.std() - room80.std()) < 0.1 and 22 < room80.mean() < 24.5, "same room temperature and noise on both grids")
     ok(f80.max() > 29 and abs(f80.max() - f32.max()) < 1.5, "the body is as warm on both")
     m = np.zeros((48, 64), np.float32); m[8:44, 28:38] = 1; m[8:44, 27] = m[8:44, 38] = 0.4
-    m[2:4, 2:4] = 1                               # a 4-cell speck
-    m[20:30, 48:62] = 0.2                         # a faint patch on its own
+    m[2:4, 2:4] = 1
+    m[20:30, 48:62] = 0.2
     w = w32._whole_people(m)
     ok(w[8:44, 28:38].min() == 1 and w[8:44, 27].min() == 0.4, "the person is kept whole, soft edge included")
     ok(w[2:4, 2:4].max() == 0 and w[20:30, 48:62].max() == 0, "a stray speck and a faint patch on their own are dropped")
-    m2 = m.copy(); m2[5:40, 5:12] = 1               # a second person (or someone's other half) is kept
+    m2 = m.copy(); m2[5:40, 5:12] = 1
     ok(w32._whole_people(m2)[5:40, 5:12].min() == 1, "a second large warm shape is kept")
     ok(w32._whole_people(np.zeros_like(m)).max() == 0, "nobody there: nothing warm")
     nobody = np.zeros((48, 64), np.float32)
-    lit = np.full((480, 640, 3), 60, np.uint8); lit[:, 320:] = 200          # a dark half and a lit half of the room
+    lit = np.full((480, 640, 3), 60, np.uint8); lit[:, 320:] = 200
     w32.scene = None
     f = w32._to_temperature(lit, nobody)
     gap = float(f[:, 20:].mean() - f[:, :12].mean())
@@ -112,7 +113,7 @@ try:
     ok(not thermal_features.extract(f)["present"] and f.max() - thermal_features.room_temp(f) < thermal_features.WARM_ABOVE - 1,
        "an empty room with furniture is never seen as a person")
     before = w32.scene.copy()
-    behind = nobody.copy(); behind[:, 40:] = 1                               # someone in front of the right side
+    behind = nobody.copy(); behind[:, 40:] = 1
     for _ in range(40):
         w32._to_temperature(np.full((480, 640, 3), 60, np.uint8), behind)
     ok(np.allclose(w32.scene[:, 40:], before[:, 40:]) and abs(float(w32.scene[:, :24].mean())) < abs(float(before[:, :24].mean())) / 2,
@@ -120,6 +121,35 @@ try:
 finally:
     cv2.VideoCapture, T._Segmenter = real_cap, real_seg
 ok(T.CHOICES == {"webcam": "Thermal sensor, 32×24", "webcam80": "Thermal sensor, 80×62"}, "just the two heat sensors, named as sensors")
+
+from edge.wearer import Wearer
+
+
+def two_people(t, mover):
+    """A bigger person standing still on the left, a smaller one; `mover` says which of them sways."""
+    f = np.full((24, 32), 23.0, np.float32)
+    sway = int(round(1.5 * np.sin(t * 2.5)))
+    big_c, small_c = 6 + (sway if mover == "big" else 0), 22 + (sway if mover == "small" else 0)
+    f[3:22, big_c:big_c + 5] = 31.0
+    f[6:20, small_c:small_c + 3] = 31.0
+    return f
+
+
+def watched(mover, imu, frames=48):
+    w, got = Wearer(lambda: imu), None
+    for k in range(frames):
+        got = thermal_features.extract(two_people(k / 8, mover), pick=w.pick)
+    return got
+
+
+one = np.full((24, 32), 23.0, np.float32); one[3:22, 10:15] = 31.0
+ok(thermal_features.extract(one, pick=lambda people: people[-1])["people"] == 1
+   and thermal_features.extract(one)["bbox"] == thermal_features.extract(one, pick=Wearer(lambda: True).pick)["bbox"],
+   "one person in view: watched exactly as before")
+ok(watched("big", None)["people"] == 2 and watched("big", None)["bbox"][1] < 12, "two people, no motion sensor data: the bigger one, as before")
+ok(watched("small", True)["bbox"][1] > 16, "two people: the one moving when the motion sensor moves is the one watched")
+ok(watched("big", True)["bbox"][1] < 12, "...and when it's the bigger one that moves with it, that one")
+ok(watched("small", False)["bbox"][1] < 12, "the motion sensor is still while the other person moves: not mistaken for them")
 
 print(f"\n{len(FAILS)} failed" if FAILS else "\nall passed")
 sys.exit(1 if FAILS else 0)

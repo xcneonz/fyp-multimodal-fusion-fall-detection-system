@@ -1,4 +1,4 @@
-"""Trains and tests the three models on exactly the same data, and writes a comparison for the report."""
+"""Trains and tests the models on exactly the same data, and writes a comparison for the report."""
 import json
 import pickle
 import sys
@@ -10,19 +10,23 @@ from config import ACTIVITY_LABELS, MODEL_DIR, PROCESSED_DIR
 from model.models import DESCRIPTIONS, MODELS, build, build_random_forest, remove_background, window_features
 
 OUT = MODEL_DIR / "comparison"
-ARCH = 2                     # network version for new training (model/models.py); saved in each model's meta.json
+ARCH = 2
 IS_FALL = np.array([l.startswith("fall") for l in ACTIVITY_LABELS])
 SEED = 42
+import os as _os
+BATCH = int(_os.environ.get("BATCH", "32"))
+EPOCHS = int(_os.environ.get("EPOCHS", "60"))
+PATIENCE = int(_os.environ.get("PATIENCE", "10"))
 
 
 def load(name):
     d = np.load(PROCESSED_DIR / f"{name}.npz")
-    Xt = remove_background(d["X_thermal"].astype("float32"))      # same step runs live (edge/model_runtime.py)
+    Xt = remove_background(d["X_thermal"].astype("float32"))
     return Xt, d["X_imu"].astype("float32"), d["y"].astype(int)
 
 
 def phone_dropout(data, frac=0.3, seed=SEED):
-    """Copies of some windows with the phone signal blanked out (zeros = "no signal" after normalisation, which is exactly what the dashboard feeds the model when the phone isn't sending)."""
+    """Copies of some windows with the phone signal zeroed."""
     Xt, Xi, y = data
     idx = np.random.default_rng(seed).choice(len(y), int(len(y) * frac), replace=False)
     return Xt[idx], np.zeros_like(Xi[idx]), y[idx]
@@ -48,7 +52,7 @@ def empty_room(frames, rng, warm=None):
 
 
 def view_dropout(data, frac=0.3, seed=SEED):
-    """Copies of some windows where the person leaves the heat sensor's view part-way through (from frame 2 to 6 on), or is out of it the whole time, labels unchanged: a fall that ends behind the bed or out of the door is still a fall, walking out of view isn't one."""
+    """Copies of some windows where the person leaves the thermal view; labels unchanged."""
     Xt, Xi, y = data
     rng, warm = np.random.default_rng(seed), _warm()
     idx = rng.choice(len(y), int(len(y) * frac), replace=False)
@@ -60,7 +64,7 @@ def view_dropout(data, frac=0.3, seed=SEED):
 
 
 def with_dropouts(data, seed):
-    """The windows as recorded, plus phone-off copies and out-of-view copies (each made from the recorded windows, so no copy has both sensors missing)."""
+    """The recorded windows plus phone-off and out-of-view copies (never both sensors missing at once)."""
     if not len(data[2]):
         return data
     parts = [data, phone_dropout(data, seed=seed), view_dropout(data, seed=seed + 100)]
@@ -138,10 +142,12 @@ def train_deep(name, tr, va, arch=None):
     t0 = time.time()
     if arch >= 2:
         cbs = [tf.keras.callbacks.ModelCheckpoint(str(path), save_best_only=True, monitor=mon),
-               tf.keras.callbacks.EarlyStopping(patience=10, restore_best_weights=True, monitor=mon),
-               tf.keras.callbacks.ReduceLROnPlateau(monitor=mon, factor=0.5, patience=4, min_lr=1e-5, verbose=1)]
+               tf.keras.callbacks.EarlyStopping(patience=PATIENCE, restore_best_weights=True, monitor=mon),
+               tf.keras.callbacks.ReduceLROnPlateau(monitor=mon, factor=0.5, patience=max(2, PATIENCE // 2), min_lr=1e-5, verbose=1),
+               tf.keras.callbacks.CSVLogger(str(path.parent / "history.csv"))]
         w = np.array([cw[int(c)] for c in y], np.float32)
-        hist = model.fit(_augmented_batches(Xt, Xi, y, w), validation_data=val, epochs=60, callbacks=cbs, verbose=2)
+        hist = model.fit(_augmented_batches(Xt, Xi, y, w, batch=BATCH), validation_data=val, epochs=EPOCHS,
+                         callbacks=cbs, verbose=2)
     else:
         cbs = [tf.keras.callbacks.ModelCheckpoint(str(path), save_best_only=True, monitor=mon),
                tf.keras.callbacks.EarlyStopping(patience=8, restore_best_weights=True, monitor=mon)]
@@ -152,7 +158,7 @@ def train_deep(name, tr, va, arch=None):
     np.savez(path.parent / "weights.npz", *model.get_weights())
     export_tflite(model, path.parent / "model.tflite")
     predict = lambda T, I: model.predict([T[..., None], I], verbose=0)
-    infer = tf.function(lambda a, b: model([a, b], training=False), reduce_retracing=True)   # compiled, like live use
+    infer = tf.function(lambda a, b: model([a, b], training=False), reduce_retracing=True)
     one = lambda T, I: infer(tf.constant(T[None, ..., None]), tf.constant(I[None])).numpy()
     return predict, one, train_s, path.stat().st_size, model.count_params(), len(hist.history["loss"])
 
@@ -165,7 +171,7 @@ def export_tflite(model, out):
         conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]
         out.write_bytes(conv.convert())
         print(f"   saved {out.name} ({out.stat().st_size / 1024:.0f} KB)")
-    except Exception as e:                       # LSTMs sometimes need extra ops: the .keras file is used instead
+    except Exception as e:
         if out.exists():
             out.unlink()
         print(f"   no TFLite version ({type(e).__name__}); the dashboard will use model.keras")
@@ -190,14 +196,14 @@ def train_rf(tr, va):
     (Xt, Xi, y), _ = tr, va
     rf = build_random_forest(SEED)
     t0 = time.time()
-    rf.fit(window_features(Xt, Xi), y)   # training people only: the validation people pick the best model
+    rf.fit(window_features(Xt, Xi), y)
     train_s = time.time() - t0
-    path = MODEL_DIR / "random_forest" / "model.pkl.gz"       # gzipped: ~60 MB -> ~11 MB, same model
+    path = MODEL_DIR / "random_forest" / "model.pkl.gz"
     path.parent.mkdir(parents=True, exist_ok=True)
     import gzip
     path.write_bytes(gzip.compress(pickle.dumps(rf), 6))
     (path.parent / "model.pkl").unlink(missing_ok=True)
-    rf.n_jobs = 1                        # one window at a time live: no point spreading it over cores
+    rf.n_jobs = 1
 
     def predict(T, I):
         proba = np.zeros((len(T), len(ACTIVITY_LABELS)))
@@ -270,7 +276,9 @@ def main(names, arch=None, out_dir=None):
     if len(te[2]) == 0:
         print("no test windows: run python -m preprocessing.build_dataset first")
         return
-    tr, va = with_dropouts(tr, SEED), with_dropouts(va, SEED + 1)    # test set stays as recorded
+    if _os.environ.get("NODROP") != "1":
+        tr = with_dropouts(tr, SEED)
+    va = with_dropouts(va, SEED + 1)
     info_path = PROCESSED_DIR / "split_info.json"
     info = json.loads(info_path.read_text()) if info_path.exists() else {}
     OUT.mkdir(parents=True, exist_ok=True)
@@ -286,7 +294,7 @@ def main(names, arch=None, out_dir=None):
         else:
             predict, one, train_s, size, params, epochs = train_deep(name, tr, va, ARCH)
         proba = predict(te[0], te[1])
-        one(te[0][0], te[1][0])                                  # warm-up
+        one(te[0][0], te[1][0])
         n = min(50, len(te[2]))
         t0 = time.perf_counter()
         for k in range(n):

@@ -12,7 +12,7 @@ from preprocessing.normalize import apply_stats, load_stats
 from preprocessing.windowing import imu_window, sort_stream, window_end
 
 ACTIVE_FILE = MODEL_DIR / "active.json"
-CANDIDATES = ["cnn3d", "cnn_lstm", "random_forest"]
+CANDIDATES = ["cnn3d", "cnn_lstm", "cnn_gru", "transformer", "random_forest"]
 
 
 def available():
@@ -72,7 +72,7 @@ class _Predictor:
             self.kind = "sklearn"
         else:
             err = None
-            if (d / "model.tflite").exists():          # small and fast, and doesn't care about the Keras version
+            if (d / "model.tflite").exists():
                 try:
                     try:
                         from ai_edge_litert.interpreter import Interpreter
@@ -89,7 +89,7 @@ class _Predictor:
                 except Exception as e:
                     err = e
             if self.kind is None and (d / "weights.npz").exists():
-                try:                                     # rebuild from the code + plain weights: any Keras version
+                try:
                     import tensorflow as tf
                     from model.models import build
                     km = build(name, self.meta.get("arch", 1))
@@ -104,7 +104,7 @@ class _Predictor:
                 try:
                     import tensorflow as tf
                     self.km = tf.keras.models.load_model(d / "model.keras")
-                    km = self.km                                    # compiled once: ~10x faster than eager calls
+                    km = self.km
                     self.fn = tf.function(lambda a, b: km([a, b], training=False), reduce_retracing=True)
                     self.kind = "keras"
                 except Exception as e:
@@ -133,15 +133,15 @@ class LiveModel:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.frames = deque(maxlen=WINDOW_FRAMES * 3)               # (ts, frame)
-        self.imu = {n: deque(maxlen=400) for n in IMU_STREAMS}      # (ts, xyz)
-        self.pred = None            # the loaded _Predictor
+        self.frames = deque(maxlen=WINDOW_FRAMES * 3)
+        self.imu = {n: deque(maxlen=400) for n in IMU_STREAMS}
+        self.pred = None
         self.error = None
         self.loading = False
-        self.probs = None           # latest probabilities (13,)
-        self.smooth = None          # averaged over the last few predictions
+        self.probs = None
+        self.smooth = None
         self.history = deque(maxlen=4)
-        self.fall_history = deque(maxlen=120)                       # (ts, fall probability) for the live chart
+        self.fall_history = deque(maxlen=120)
         self.last_t = None
         self.ms = None
         self.frames_since = 0
@@ -167,7 +167,7 @@ class LiveModel:
                 raise RuntimeError("No trained model yet. Run: python -m model.compare")
             try:
                 pred = _Predictor(name)
-            except Exception as first:                   # try the other trained models before giving up
+            except Exception as first:
                 pred = None
                 for other in [m["name"] for m in available() if m["name"] != name]:
                     try:
@@ -193,7 +193,7 @@ class LiveModel:
         return self.pred is not None
 
     def _window(self):
-        """The newest 8 frames and the IMU over the same time (100 samples, 6 channels), cut by the same code that cut the training windows (preprocessing/windowing.py)."""
+        """The newest 8 frames and the IMU over the same time, cut like the training windows."""
         with self.lock:
             if len(self.frames) < WINDOW_FRAMES:
                 return None
@@ -205,7 +205,7 @@ class LiveModel:
         for name in IMU_STREAMS:
             if imu[name]:
                 streams[name] = sort_stream([r[0] for r in imu[name]], [r[1] for r in imu[name]])
-            else:                                   # nothing from this sensor: all-NaN, like in training
+            else:
                 streams[name] = (np.zeros(0), np.zeros((0, len(IMU_STREAMS[name]["channels"]))))
         return Xt, imu_window(streams, ts[0], window_end(ts, len(ts)), ts[-1])
 

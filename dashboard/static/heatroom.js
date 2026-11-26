@@ -1,7 +1,7 @@
 "use strict";
 (function () {
-  const WW = 48, WH = 27;                          // the room, in heat sensor pixels
-  const VIEW = { x: 8, y: 2, w: 32, h: 24 };       // what the sensor in the corner sees of it
+  const WW = 48, WH = 27;
+  const VIEW = { x: 8, y: 2, w: 32, h: 24 };
   const SENSOR = [4.8, 2.7], FLOOR = 25.2;
   const BG = "#0B0A09", INK = "242, 240, 235";
   const INFERNO = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
@@ -14,7 +14,7 @@
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
   const lerp = (a, b, t) => a + (b - a) * t;
   const hash = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-  const heatV = (t) => t < 26 ? .05 + .31 * clamp((t - 20.2) / 4.8) : .46 + .54 * clamp((t - 26) / 9);   // the room violet, people warm
+  const heatV = (t) => t < 26 ? .05 + .31 * clamp((t - 20.2) / 4.8) : .46 + .54 * clamp((t - 26) / 9);
   const color = (t) => { const v = Math.round(heatV(t) * 255) * 3; return `rgb(${RGB[v]}, ${RGB[v + 1]}, ${RGB[v + 2]})`; };
 
   function box(x, y, x0, y0, x1, y1, soft = .6) {
@@ -24,20 +24,20 @@
   for (let j = 0; j < WH; j++) for (let i = 0; i < WW; i++) {
     const x = i + .5, y = j + .5;
     let t = 22.3 + .5 * (1 - y / WH) + .1 * Math.sin(x * .7 + y * .4) * Math.cos(y * .9 - x * .2);
-    t -= 2.3 * box(x, y, 8, 4, 15, 12.5);                                  // window glass
-    t -= .8 * box(x, y, 6.6, 3.2, 8.4, 15.5, .4);                          // curtain
-    t -= .6 * box(x, y, 7.5, 15, 15.5, 18.5);                              // cabinet
-    t += .75 * box(x, y, 16.6, 12.2, 22.9, 18.5);                          // armchair
-    t += 2.4 * box(x, y, 23, 7.2, 25.6, 9.2, .5) + .9 * Math.exp(-(((x - 24.3) / 2.4) ** 2 + ((y - 8.4) / 2) ** 2));   // lamp
-    t += 1.05 * box(x, y, 27, 14.8, 40.5, 17.8) + .6 * box(x, y, 37.2, 13.6, 40.2, 14.9, .4) - .35 * box(x, y, 40.4, 11.5, 42, 18.5, .4);   // bed, pillow
-    t -= .45 * box(x, y, 31, 4.5, 36.5, 8.5, .4);                          // picture glass
-    t += 1.2 * box(x, y, 4, 2.2, 5.6, 3.2, .4);                            // the sensor itself
-    if (y > 18.5) t -= 1.2 + .04 * (y - 18.5);                             // floor
-    t -= .7 * box(x, y, -1, 21, 4.5, 28, 1);                               // plant leaves
+    t -= 2.3 * box(x, y, 8, 4, 15, 12.5);
+    t -= .8 * box(x, y, 6.6, 3.2, 8.4, 15.5, .4);
+    t -= .6 * box(x, y, 7.5, 15, 15.5, 18.5);
+    t += .75 * box(x, y, 16.6, 12.2, 22.9, 18.5);
+    t += 2.4 * box(x, y, 23, 7.2, 25.6, 9.2, .5) + .9 * Math.exp(-(((x - 24.3) / 2.4) ** 2 + ((y - 8.4) / 2) ** 2));
+    t += 1.05 * box(x, y, 27, 14.8, 40.5, 17.8) + .6 * box(x, y, 37.2, 13.6, 40.2, 14.9, .4) - .35 * box(x, y, 40.4, 11.5, 42, 18.5, .4);
+    t -= .45 * box(x, y, 31, 4.5, 36.5, 8.5, .4);
+    t += 1.2 * box(x, y, 4, 2.2, 5.6, 3.2, .4);
+    if (y > 18.5) t -= 1.2 + .04 * (y - 18.5);
+    t -= .7 * box(x, y, -1, 21, 4.5, 28, 1);
     ROOM[j * WW + i] = t; JIT[j * WW + i] = hash(j * WW + i);
   }
 
-  function pose(x, phase = 0, walk = 0, breath = 0) {           // feet at y 0; walk 0..1 blends in the stride
+  function pose(x, phase = 0, walk = 0, breath = 0) {
     const s = Math.sin(phase) * walk, b = breath * .05, bob = -Math.abs(Math.cos(phase)) * .18 * walk;
     return {
       head: [x, -10.3 + b + bob], neck: [x, -8.7 + b + bob], hip: [x, -4.7 + bob],
@@ -45,18 +45,18 @@
       handA: [x + 1.55 - s * .9, -4.7 + b], handB: [x - 1.55 + s * .9, -4.7 + b], shA: [x + 1.15, -8.4 + b + bob], shB: [x - 1.15, -8.4 + b + bob],
     };
   }
-  function lying(x) {                                           // on the floor, feet at x, head to the right
+  function lying(x) {
     return { head: [x + 10.3, -1.1], neck: [x + 9, -1], hip: [x + 5.2, -.85], kneeA: [x + 2.6, -.7], footA: [x + .2, -.45], kneeB: [x + 2.7, -1], footB: [x + .3, -.85],
              handA: [x + 6.6, -1.8], handB: [x + 7.3, -.25], shA: [x + 8.7, -1.6], shB: [x + 8.7, -.4] };
   }
   function mix(a, b, t) { const o = {}; for (const k in a) o[k] = [lerp(a[k][0], b[k][0], t), lerp(a[k][1], b[k][1], t)]; return o; }
-  function falling(x, t) {                                      // tips over around the feet, faster and faster, then settles
+  function falling(x, t) {
     const a = pose(x), ang = Math.PI / 2 * Math.min(1, t * t * 1.15), c = Math.cos(ang), s = Math.sin(ang), o = {};
     for (const k in a) { const dx = a[k][0] - x, dy = a[k][1]; o[k] = [x + dx * c - dy * s, dx * s + dy * c]; }
     return mix(o, lying(x), clamp((t - .8) / .2));
   }
   const AMBIENT = [[0, 5.5, 14, 32], [5.5, 8, 32, 32], [8, 12, 32, 20], [12, 14.5, 20, 20], [14.5, 17, 20, 28], [17, 19, 28, 28], [19, 24, 28, 14]];
-  function ambient(t, lo = 14, hi = 32) {                       // she walks about the room, stops, looks around, walks on; lo..hi keeps her in one part of it
+  function ambient(t, lo = 14, hi = 32) {
     t = ((t % 24) + 24) % 24;
     const [t0, t1, x0, x1] = AMBIENT.find((a) => t < a[1]) || AMBIENT[AMBIENT.length - 1];
     const f = (t - t0) / (t1 - t0), x = lo + (lerp(x0, x1, f) - 14) * (hi - lo) / 18, moving = x0 !== x1;
@@ -87,7 +87,7 @@
     }
   }
 
-  function lines(ctx, s, dpr, alpha, clock, person) {          // the room as a camera would see it, in thin lines
+  function lines(ctx, s, dpr, alpha, clock, person) {
     if (alpha <= .01) return;
     const lw = 1.15 * dpr / s, st = (a) => { ctx.strokeStyle = `rgba(${INK}, ${a * alpha})`; };
     ctx.lineWidth = lw; ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -120,7 +120,7 @@
     st(.46); ctx.beginPath(); ctx.arc(19.8, 6.5, 1.3, 0, 7); ctx.stroke();
     const d = new Date(clock || Date.now()), hr = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2, mn = d.getMinutes() / 60 * Math.PI * 2;
     P([[19.8, 6.5], [19.8 + Math.sin(hr) * .65, 6.5 - Math.cos(hr) * .65]]); P([[19.8, 6.5], [19.8 + Math.sin(mn) * 1, 6.5 - Math.cos(mn) * 1]]);
-    if (person) {                                             // a person, as a camera would see her
+    if (person) {
       const x = person.hip[0], fy = FLOOR;
       st(.72); ctx.beginPath(); ctx.arc(x, fy - 10.3, .95, 0, 7); ctx.stroke();
       const half = [[.38, -9.2], [1.35, -8.65], [1.7, -7.6], [1.8, -5.1], [1.7, -4.35], [1.38, -4.5], [1.32, -6.5], [1.08, -7.2], [1.02, -5.5], [1.18, -4.6], [1.02, -2.2], [.72, -.25], [.95, 0], [.2, 0], [.25, -2.6], [0, -4.1]];
@@ -130,7 +130,7 @@
       ctx.closePath(); ctx.stroke();
       st(.3); P([[x - .75, fy - 7.9], [x - .1, fy - 7.4], [x + .75, fy - 7.9]]);
     }
-    ctx.save(); ctx.filter = `blur(${2.2 * dpr}px)`; st(.42); ctx.lineWidth = lw * 1.6;      // a plant in front, out of focus
+    ctx.save(); ctx.filter = `blur(${2.2 * dpr}px)`; st(.42); ctx.lineWidth = lw * 1.6;
     R(0, 24, 3.4, 4, .3);
     for (const [ang, len] of [[-2.2, 6], [-1.7, 7.4], [-1.25, 6.6], [-.85, 5.2], [-2.6, 4.6]]) {
       const ex = 1.7 + Math.cos(ang) * len, ey = 24 + Math.sin(ang) * len, mx = 1.7 + Math.cos(ang + .25) * len * .55, my = 24 + Math.sin(ang + .25) * len * .55;
@@ -144,10 +144,10 @@
   const glow = document.createElement("canvas"); glow.width = WW; glow.height = WH;
   const gctx = glow.getContext("2d"), gimg = gctx.createImageData(WW, WH);
   const soft = document.createElement("canvas"); soft.width = 16; soft.height = 9;
-  const TILE = 64, tile = document.createElement("canvas"); tile.width = tile.height = TILE;   // one sensor pixel: a rounded square
+  const TILE = 64, tile = document.createElement("canvas"); tile.width = tile.height = TILE;
   { const c = tile.getContext("2d"); c.fillStyle = "#000"; c.beginPath(); c.roundRect ? c.roundRect(3, 3, TILE - 6, TILE - 6, 12) : c.rect(3, 3, TILE - 6, TILE - 6); c.fill(); }
   const tiles = document.createElement("canvas"), tctx = tiles.getContext("2d"), mask = tctx.createPattern(tile, "repeat");
-  const mem = new Float32Array(WW * WH); let memT = 0;           // what the cursor has read lately
+  const mem = new Float32Array(WW * WH); let memT = 0;
   const last = { temps: new Float32Array(WW * WH), reveal: new Float32Array(WW * WH), body: new Float32Array(WW * WH), cam: null, clip: null };
 
   function render(ctx, W, H, o) {
@@ -161,14 +161,14 @@
     for (let j = 0; j < WH; j++) for (let i = 0; i < WW; i++) {
       const k = j * WW + i, jit = JIT[k], d = Math.hypot(i + .5 - SENSOR[0], j + .5 - SENSOR[1]);
       let r = clamp((wave - d - jit * 2.4) / 5);
-      if (o.wipe != null) r = Math.max(r, clamp((o.wipe - i - .5 - jit * 1.6) / 2.2));                  // heat moving across, left to right
-      if (sweep != null) r = Math.max(r, .9 * clamp(1 - Math.abs(d - sweep - jit * 1.6) / 2.6));      // the sensor's scan passing through
-      if (o.trail) {                                             // the cursor reads a few pixels; they stay a moment, then cool back into the lines
+      if (o.wipe != null) r = Math.max(r, clamp((o.wipe - i - .5 - jit * 1.6) / 2.2));
+      if (sweep != null) r = Math.max(r, .9 * clamp(1 - Math.abs(d - sweep - jit * 1.6) / 2.6));
+      if (o.trail) {
         let tv = 0;
         if (tr) { const dd = Math.hypot(ox + (i + .5) * s - tr.x, oy + (j + .5) * sy - tr.y); tv = clamp((tr.r - dd - jit * s * .3) / (s * .6)); }
         mem[k] = Math.max(mem[k] * decay, tv); r = Math.max(r, mem[k]);
       } else if (tr) { const dd = Math.hypot(ox + (i + .5) * s - tr.x, oy + (j + .5) * sy - tr.y); r = Math.max(r, clamp((tr.r - dd - jit * s * .9) / (tr.r * .4))); }
-      if (show) {                                                // she is always seen as warmth
+      if (show) {
         let b = body[k];
         if (i > 0) b = Math.max(b, body[k - 1] * .55); if (i < WW - 1) b = Math.max(b, body[k + 1] * .55);
         if (j > 0) b = Math.max(b, body[k - WW] * .55); if (j < WH - 1) b = Math.max(b, body[k + WW] * .55);
@@ -205,13 +205,13 @@
     mask.setTransform(new DOMMatrix([s / TILE, 0, 0, sy / TILE, ox, oy]));
     tctx.globalCompositeOperation = "destination-in"; tctx.fillStyle = mask; tctx.fillRect(0, 0, W, H);
     ctx.drawImage(tiles, 0, 0);
-    for (let n = 0; n < pops.length; n += 6) {                  // pixels arriving: they grow into place
+    for (let n = 0; n < pops.length; n += 6) {
       const r = pops[n + 2], w = s * .9 * (.4 + .6 * r), h = sy * .9 * (.4 + .6 * r), x = ox + (pops[n] + .5) * s - w / 2, y = oy + (pops[n + 1] + .5) * sy - h / 2;
       ctx.globalAlpha = Math.min(1, r * 1.5); ctx.fillStyle = `rgb(${pops[n + 3] | 0}, ${pops[n + 4] | 0}, ${pops[n + 5] | 0})`;
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, Math.min(w, h) * .19) : ctx.rect(x, y, w, h); ctx.fill();
     }
     ctx.globalAlpha = 1;
-    if (o.bloom > 0) {                                        // soft bloom on the warm parts
+    if (o.bloom > 0) {
       const sc = soft.getContext("2d"); sc.clearRect(0, 0, 16, 9); sc.imageSmoothingEnabled = true; sc.drawImage(glow, 0, 0, 16, 9);
       ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = .45 * o.bloom; ctx.drawImage(soft, ox - s * 2, oy - sy * 2, (WW + 4) * s, (WH + 4) * sy);
@@ -219,7 +219,7 @@
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
     }
     const at = (x, y) => [ox + x * s, oy + y * sy];
-    if (o.ring && o.ring.a > 0) {                             // the countdown, traced round her as the seconds pass
+    if (o.ring && o.ring.a > 0) {
       const g = o.ring, [x0, y0] = at(g.x0, g.y0), [x1, y1] = at(g.x1, g.y1), w = x1 - x0, h = y1 - y0, rr = Math.min(h / 2, 14 * dpr);
       const len = 2 * (w + h) - (8 - 2 * Math.PI) * rr, path = () => { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y0, w, h, rr) : ctx.rect(x0, y0, w, h); };
       ctx.globalAlpha = g.a; ctx.lineCap = "round"; ctx.lineWidth = 2.5 * dpr;
@@ -227,7 +227,7 @@
       ctx.strokeStyle = g.color; ctx.setLineDash([len * clamp(g.p), len]); path(); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
-    if (o.finder && o.finder.k > 0) {                         // the sensor's field of view, marked like a viewfinder
+    if (o.finder && o.finder.k > 0) {
       const [x0, y0] = at(VIEW.x, VIEW.y), [x1, y1] = at(VIEW.x + VIEW.w, VIEW.y + VIEW.h), len = Math.min(s * 2.2, 46 * dpr) * o.finder.k, pad = 4 * dpr;
       ctx.strokeStyle = o.finder.color || "rgba(242, 240, 235, .85)"; ctx.lineWidth = 2 * dpr; ctx.lineCap = "square"; ctx.globalAlpha = Math.min(1, o.finder.k * 1.4);
       for (const [cx, cy, dx, dy] of [[x0 - pad, y0 - pad, 1, 1], [x1 + pad, y0 - pad, -1, 1], [x0 - pad, y1 + pad, 1, -1], [x1 + pad, y1 + pad, -1, -1]]) {
@@ -240,7 +240,7 @@
     return { head: at(p.head[0], p.head[1] + FLOOR), centre: at((p.neck[0] + p.hip[0]) / 2, (p.neck[1] + p.hip[1]) / 2 + FLOOR), temp: hot };
   }
 
-  function cellAt(x, y) {                                     // canvas pixels -> the sensor pixel under them, from the last frame
+  function cellAt(x, y) {
     const c = last.cam; if (!c) return null;
     const i = Math.floor((x - c.ox) / c.s), j = Math.floor((y - c.oy) / c.sy);
     if (i < 0 || j < 0 || i >= WW || j >= WH) return null;

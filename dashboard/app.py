@@ -7,11 +7,11 @@ import sys
 for _flag, _var in (("--site", "KINEMERA_SITE"), ("--port", "DASHBOARD_PORT")):
     if _flag in sys.argv[1:-1]:
         os.environ[_var] = sys.argv[sys.argv.index(_flag) + 1]
-if "--dev" in sys.argv:                 # developer tools: training data, the AI model page, heat source switch
+if "--dev" in sys.argv:
     os.environ["KINEMERA_DEV"] = "1"
 if "--site" in sys.argv:
     os.environ.setdefault("MOCK_IMU", "1")
-    os.environ.setdefault("DASHBOARD_PORT", "5001")      # next to the first installation, not on top of it
+    os.environ.setdefault("DASHBOARD_PORT", "5001")
 from pathlib import Path
 import threading
 import time
@@ -37,6 +37,7 @@ from edge import clips as clipmod, db, guide, homes, kit, mailer, recorder as re
 from edge.wellbeing import Wellbeing
 from edge.activity import ActivityTracker
 from edge.detector import Detector
+from edge.wearer import Wearer
 from edge import model_runtime
 from preprocessing.windowing import to_model_grid
 
@@ -46,7 +47,7 @@ auth.init_app(app)
 
 @app.context_processor
 def _asset_urls():
-    """Static files get ?v=<last changed time>, so the browser always loads the newest version after an update instead of an old copy from its cache."""
+    """Static file URLs with ?v=<modified time>, so browsers never use a stale copy."""
     from flask import url_for
 
     def asset(filename):
@@ -66,16 +67,16 @@ log.setLevel(logging.INFO)
 _fh = RotatingFileHandler(config.DB_PATH.parent / "dashboard.log", maxBytes=500_000, backupCount=1, encoding="utf-8")
 _fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
 log.addHandler(_fh)
-SEND_HZ = 25                  # phone samples per second sent to the browser
-SHAKE_MS2 = 1.5               # movement this far from still counts as "it felt that" in the setup
+SEND_HZ = 25
+SHAKE_MS2 = 1.5
 
 
 class Settings:
     """Cached copy of the saved settings, so the detector doesn't hit SQLite 10x a second."""
 
     def __init__(self):
-        self.value = dict(db.DEFAULT_SETTINGS)          # replaced by saved values in main()
-        self.homes = {}                                 # home id -> its own settings, read when first needed
+        self.value = dict(db.DEFAULT_SETTINGS)
+        self.homes = {}
 
     def _own(self, home):
         if home not in self.homes:
@@ -122,8 +123,8 @@ def here(u):
 
 
 def public_settings(home=None):
-    """The settings without the private ones (the address and health information for the alert screen): those only go to the accounts that respond or look after the person, through /api/emergency."""
-    return {k: v for k, v in settings.of(home).items() if k not in db.PRIVATE_SETTINGS}
+    """The settings without the address and health information, or where the sensors are (only the Kinemera admin sees that)."""
+    return {k: v for k, v in settings.of(home).items() if k not in db.PRIVATE_SETTINGS and k != "sensors_at"}
 
 
 def room(kind, home):
@@ -131,9 +132,10 @@ def room(kind, home):
     return f"{kind}-{home or 0}"
 
 
-HUB_ID = kit.label()["kit_id"]          # this hub's label (edge/kit.py)
+HUB_ID = kit.label()["kit_id"]
 detector = Detector(settings.get)
 tracker = ActivityTracker()
+wearer = Wearer(lambda: detector.moving_now() if detector.imu_fresh() else None)
 recorder = rec.Recorder()
 clips = clipmod.ClipKeeper()
 
@@ -164,7 +166,7 @@ def wanted_source():
     return src if src in THERMAL_CHOICES else config.THERMAL_SOURCE
 
 
-switch_event = threading.Event()        # set when someone picks another source, so it changes at once
+switch_event = threading.Event()
 
 
 detector.on_start = lambda event_id, started: clips.begin(event_id, started, _thermal_source())
@@ -179,7 +181,7 @@ def _on_escalate(event_id, reason):
 
 detector.on_escalate = _on_escalate
 
-voice = voicemod.VoiceCheck(on_change=db.add_voice)      # the room speaker's check-in (edge/voice.py)
+voice = voicemod.VoiceCheck(on_change=db.add_voice, choice=lambda: settings.get().get("voice", voicemod.DEFAULT_VOICE))
 voice_at = {"event": None, "state": "idle"}
 
 
@@ -192,7 +194,7 @@ def _told():
 
 
 def follow_voice():
-    """Once a second: tells the room speaker where the alert is. It follows the alert and never changes it."""
+    """Once a second: tells the room speaker where the alert is."""
     snap = detector.snapshot()
     state, eid = snap["state"], snap.get("event_id") or detector.event_id
     at = voice_at
@@ -220,7 +222,8 @@ def follow_voice():
 def voice_status():
     """The room speaker, for Devices, Settings and the alert screen."""
     return {"ready": voice.ready, "starting": voice.loading, "why": voice.why, "on": bool(settings.get().get("voice_checkin", True)),
-            "parts": voice.parts, "check": voice.public()}
+            "parts": voice.parts, "check": voice.public(), "voices": voicemod.voices(),
+            "voice": voicemod.pick_voice(settings.get().get("voice", voicemod.DEFAULT_VOICE))}
 
 
 def notice_words(kind, since, home=None):
@@ -294,12 +297,15 @@ def thermal_loop():
         h["last"], h["features"] = None, None
         try:
             cam = make_thermal(src)
-            h["cam"], h["info"], h["error"] = cam, cam.info(), None
-            log.info("thermal source: %s", src)
-        except Exception as e:                       # webcam busy, camera unplugged...
+            h["cam"], h["info"] = cam, cam.info()
+            log.info("thermal source: %s%s", src, " (reconnected)" if h["error"] else "")
+            h["error"] = None
+        except Exception as e:
+            if str(e) != h["error"]:
+                log.warning("thermal sensor didn't open: %s", e)
             h["cam"], h["error"] = None, str(e)
             h["info"] = {"source": src, "label": THERMAL_CHOICES.get(src, src)}
-            switch_event.wait(10)                    # retry in 10 s, or straight away on a switch
+            switch_event.wait(2)
             switch_event.clear()
             continue
         fails = n = 0
@@ -311,7 +317,7 @@ def thermal_loop():
                 continue
             fails, n = 0, n + 1
             model = to_model_grid(frame)
-            feats = thermal_features.extract(model, settings.get().get("rest_zones"))
+            feats = thermal_features.extract(model, settings.get().get("rest_zones"), pick=wearer.pick)
             detector.set_posture(feats["posture"], feats["zone"])
             tracker.add_thermal(feats)
             recorder.add_thermal(ts, frame)
@@ -330,6 +336,7 @@ def thermal_loop():
         h["cam"] = None
         if wanted_source() == src:
             h["error"] = "Thermal source stopped sending frames, reconnecting"
+            log.warning("thermal sensor stopped sending frames after %d, reconnecting", n)
 
 
 def room_shades(cam):
@@ -364,7 +371,7 @@ def imu_loop():
             a["counts"].append((now, len(ts)))
             mag = float(np.median(np.linalg.norm(vals, axis=1)))
             a["gravity"] = True if mag > 7 else False if mag < 2 else a["gravity"]
-            if len(dyn) and float(np.max(np.abs(dyn))) > SHAKE_MS2:    # the setup's "give it a gentle shake"
+            if len(dyn) and float(np.max(np.abs(dyn))) > SHAKE_MS2:
                 a["moved"] = now
             k = _downsample(len(ts))
             msg["acc"] = {"t": ts[::k].tolist(), "xyz": np.round(vals[::k], 3).tolist(),
@@ -452,9 +459,7 @@ OFF = {"ok": False, "last": None}
 def _unplugged_payload(home):
     """A home whose kit isn't sending anything to this hub: its own events and family, nothing live."""
     now = time.time()
-    at = homes.get(settings.at()) if home is None else None    # the care centre is told where its sensors went
     return {"now": now, "uptime": now - STARTED, "settings": public_settings(home), "hub": HUB_ID, "connected": False,
-            "sensors_at_kit": at["kit_id"] if at else None,
             "coverage": "none", "alert": dict(IDLE_ALERT), "activity": {"label": "away", "for": 0, "trail": [], "evidence": {}},
             "recording": {"active": False}, "today": db.today_summary(home),
             "recent": _with_clip(db.list_events("all", limit=5, home=home)),
@@ -506,7 +511,7 @@ detector.model_threshold = lambda: settings.get().get("ai_threshold", 0.6)
 
 
 def model_loop():
-    """Loads the active model, then predicts every half second and starts a fall check when it's confident for two predictions in a row (about a second)."""
+    """Runs the model and starts a fall check after two confident predictions in a row."""
     if not live.ready and not live.loading:
         live.load()
         if live.error:
@@ -521,19 +526,24 @@ def model_loop():
             if min(recent, default=0) < thr * 0.5:
                 ai_state["armed"] = True
             confident = ai_state["armed"] and len(recent) == 2 and min(recent) >= thr
-            seen = detector.visible(4.0) and not detector.resting()
-            if confident and detector.state == "idle" and not recorder.active and seen:
+            if confident and detector.state == "idle" and not recorder.active:
                 ev = detector.evidence()
-                ai_state["blocked"] = None
-                standing = detector.upright_share(1.0) >= 0.9      # the camera clearly sees them on their feet
-                if (ev["jolt"] or ev["low"]) and not standing:
+                if ai_may_start():
+                    ai_state["blocked"] = None
                     if detector.start_from_model(round(max(recent), 3)):
                         ai_state["armed"] = False
                         log.info("AI model started a fall check (fall probability %.2f, jolt %s, posture %s)",
                                  max(recent), ev["peak"], ev["posture"])
                 else:
-                    ai_state["blocked"] = time.time()      # shown on the Model page: "AI unsure, sensors disagree"
+                    ai_state["blocked"] = time.time()
         time.sleep(0.05)
+
+
+def ai_may_start():
+    """The AI model only starts a check when the thermal sensor sees them right now, low or on the floor."""
+    if not detector.visible() or detector.resting():
+        return False
+    return detector.evidence()["low"] and detector.upright_share(1.0) < 0.9
 
 
 care_cache = {"value": None, "t": 0}
@@ -594,7 +604,7 @@ gap = {"kind": None, "since": None, "logged": False}
 
 
 def watch_coverage(coverage):
-    """Notes in the activity log when monitoring has been down (fully or partly) for a minute, and when it's back: a care centre has to be able to show when nobody was being watched."""
+    """Logs when monitoring has been down for a minute, and when it's back."""
     kind, now = (None if coverage == "full" else coverage), time.time()
     if kind != gap["kind"]:
         if gap["logged"]:
@@ -622,7 +632,7 @@ def _note_activity(label):
     ms["counts"][label] = ms["counts"].get(label, 0) + 1
 
 
-RECORD_PAGE_SEC = 8       # fall alerts stay paused this long after the Record page was last open
+RECORD_PAGE_SEC = 8
 record_page = {"t": 0.0}
 
 
@@ -664,7 +674,8 @@ def landing():
 @page
 def index():
     u = current_user()
-    return render_template("index.html", me=u, mode=_mode(u), countdowns=config.COUNTDOWN_CHOICES, dev=config.DEV)
+    return render_template("index.html", me=u, mode=_mode(u), countdowns=config.COUNTDOWN_CHOICES, dev=config.DEV,
+                           settable=sorted(settable(u)))
 
 
 @app.get("/login")
@@ -694,7 +705,7 @@ def api_forgot():
     """Forgot your password: a reset link to the account's email."""
     if _guess_blocked(_reset_asks):
         return jsonify({"error": "Too many tries. Wait 10 minutes and try again."}), 429
-    _guess_failed(_reset_asks)                        # every request counts (its own count, apart from wrong codes)
+    _guess_failed(_reset_asks)
     who = str(_body().get("who", "")).strip()
     if not who:
         return jsonify({"errors": {"who": "Enter your username or email."}}), 400
@@ -709,7 +720,7 @@ def api_forgot():
         except OSError as e:
             log.error("reset email to %s failed: %s", row["email"], e)
             return jsonify({"error": "The email couldn't be sent right now. Try again in a minute."}), 503
-        if how == "outbox":                            # no mail server set up: whoever runs the hub passes it on
+        if how == "outbox":
             print(f"[{time.strftime('%H:%M:%S')}] Password reset for {row['username']} ({row['email']}): {link}")
         log.info("password reset link for %s (%s)", row["username"], how)
         users.audit(row["id"], row["name"], "Asked for a password reset", row["email"])
@@ -738,7 +749,7 @@ def api_reset():
 def start_page():
     """New hub only: sign up for home use (or, for installers, set up a care centre)."""
     code = request.args.get("code", "")
-    if users.count() > 0:          # set up already: only a home kit nobody has signed up with yet starts here
+    if users.count() > 0:
         h = homes.by_code(code)
         if not h or h["claimed"]:
             return redirect("/signup")
@@ -783,6 +794,7 @@ def api_login():
         return jsonify({"error": problem, "wait": round(wait) if wait > 0 else None}), 401
     auth.sign_in(row, remember=bool(b.get("remember")))
     users.audit(row["id"], row["name"], "Signed in", _device(request.headers.get("User-Agent", "")))
+    _follow(row)
     return jsonify({"ok": True, "must_change": bool(row["must_change"])})
 
 
@@ -819,7 +831,7 @@ def _home_code_problem(code):
         return None, "That setup code isn't one of ours. Check the label under your hub, or the card in the box."
     if h["claimed"]:
         main = _home_owner(h["id"])
-        return None, (f"This kit is already set up{' by ' + main if main else ''}. Ask them to invite you from the People page.")
+        return None, (f"This kit is already set up{' by ' + main if main else ''}. Ask them to invite you from the Users page.")
     return h, None
 
 
@@ -913,12 +925,13 @@ def _setup_home_kit(b):
     row = users.get(uid)
     auth.sign_in(row)
     users.audit(uid, row["name"], "Signed up for home use", f"{person}, {room_}, kit {h['kit_id']}")
+    _follow(row)
     socketio.emit("homes", {"signed_up": h["kit_id"]}, to=room("managers", None))
     return jsonify({"ok": True})
 
 
-_code_fails = {}                       # ip -> recent wrong invite or setup codes, so codes can't be guessed by trying many
-_reset_asks = {}                       # ip -> recent "forgot your password" requests, so they can't be used to spam anyone
+_code_fails = {}
+_reset_asks = {}
 CODE_TRIES, CODE_WINDOW = 10, 600
 
 
@@ -935,7 +948,7 @@ def _guess_failed(tries=_code_fails):
 
 
 def _owner():
-    """Who this hub belongs to, in words for someone holding its label: the main account's first name at home, the centre's name in a care centre."""
+    """Who this hub belongs to: the main account's first name at home, the centre's name otherwise."""
     if _mode() == "home":
         main = next((u for u in users.list_users() if u["is_primary"] and u["active"]), None)
         return main["name"].split()[0] if main else ""
@@ -949,7 +962,7 @@ def api_kit_find():
         return jsonify({"error": "Too many wrong codes. Wait 10 minutes and try again."}), 429
     code = kit.clean(_body().get("setup_code", ""))
     h = homes.by_code(code)
-    if h:                         # a home kit the care centre added: sign up here, or ask the family for an invite
+    if h:
         return jsonify({"here": h["claimed"], "kit_id": h["kit_id"], "claimed": h["claimed"], "mode": "home",
                         "owner": _home_owner(h["id"]), "url": None if h["claimed"] else f"/start?code={code}"})
     if len(code) != kit.CODE_DIGITS or not code.isdigit():
@@ -1045,6 +1058,7 @@ def api_join():
     socketio.emit("people", {"joined": row["name"]}, to=room("managers", row["home_id"]))
     if row["home_id"] is not None:
         socketio.emit("homes", {"joined": row["name"]}, to=room("managers", None))
+    _follow(row)
     return jsonify({"ok": True})
 
 
@@ -1082,7 +1096,7 @@ def _check_account(b, need_password=False):
             errors["password"] = problem
     if "phone" in b and len(str(b.get("phone", ""))) > 24:
         errors["phone"] = "That doesn't look like a phone number."
-    if "email" in b or need_password:              # signing up or joining: it's how they get back in
+    if "email" in b or need_password:
         b["email"] = str(b.get("email", "")).strip()
         problem = users.email_problem(b["email"], b.get("_id"), required=need_password)
         if problem:
@@ -1131,7 +1145,7 @@ def api_me_password():
         return jsonify({"errors": {"new": problem}}), 400
     users.set_password(u["id"], new)
     auth.refresh_session(users.get(u["id"]))
-    sign_out_live(u["id"])                        # other devices are signed out; this one reconnects with the new password
+    sign_out_live(u["id"])
     users.audit(u["id"], u["name"], "Changed their password")
     return jsonify({"ok": True})
 
@@ -1216,7 +1230,7 @@ def api_users_edit(uid):
         b["on_duty"] = False
     users.update(uid, **b)
     if ("active" in b and not b["active"]) or b.get("role", row["role"]) != row["role"]:
-        sign_out_live(uid)                         # turned off, or a new role: their open screens stop getting live data
+        sign_out_live(uid)
     what = ", ".join(_said(k, v) for k, v in b.items())
     users.audit(me["id"], me["name"], "Changed an account", f"{row['name']}: {what}")
     refresh_care(force=True)
@@ -1237,7 +1251,6 @@ def api_users_reset(uid):
     return jsonify({"temp_password": pw})
 
 
-
 def _join_base():
     """The address a phone on the same Wi-Fi can open (not 127.0.0.1, which means "this device")."""
     host = request.host.split(":")[0]
@@ -1256,11 +1269,9 @@ def _with_link(inv):
 @allow("invite")
 def api_invites():
     u = current_user()
-    mine = None if can(u, "manage_users") else u["id"]    # managers see every invite, others their own
+    mine = None if can(u, "manage_users") else u["id"]
     return jsonify([_with_link(i) for i in users.pending_invites(created_by=mine, home=place(u))])
 
-
-# ---------------------------------------------------------------- the guided setup and Ember's tips (edge/guide.py)
 
 AUTO_TICK = ("sensor", "zones", "emergency", "family", "caregivers", "test")
 NOT_CONNECTED = ("Your Kinemera hub isn't connected to the sensors yet.",
@@ -1268,9 +1279,7 @@ NOT_CONNECTED = ("Your Kinemera hub isn't connected to the sensors yet.",
 
 
 def guide_check(u, step):
-    """Is this setup step done, from what the sensors and the saved settings say right now?
-    {"ok", "say": what Kinemera sees now, "fix": what to do if it isn't working (the same advice as Devices),
-    "sim": True when it only passed on simulated readings (--dev)}."""
+    """Whether a setup step is done, from the sensors and saved settings: {ok, say, fix, sim}."""
     home, now = place(u), time.time()
     s = settings.of(home)
     if step == "box":
@@ -1284,7 +1293,7 @@ def guide_check(u, step):
     if step == "sensor":
         t = health["thermal"]
         if _fresh(t["last"], now):
-            return {"ok": True, "say": "The thermal sensor is sending its heat picture."}
+            return {"ok": True, "say": "The thermal sensor is sending its thermal picture."}
         return {"ok": False, "say": "No thermal sensor is connected yet.",
                 "fix": "Check its cable into the hub, and that the hub is switched on. Falls to the floor can't be seen until it's connected."}
     if step == "aim":
@@ -1302,10 +1311,10 @@ def guide_check(u, step):
                     "fix": "The sensor should be high in a corner, so the whole room fits in its view."}
         if bottom:
             return {"ok": False, "say": "Your feet are cut off. Tilt the sensor down a little.",
-                    "fix": "Tilt it down until your feet are inside the heat view, with a little room to spare."}
+                    "fix": "Tilt it down until your feet are inside the thermal view, with a little room to spare."}
         if top:
             return {"ok": False, "say": "Your head is cut off. Tilt the sensor up a little.",
-                    "fix": "Tilt it up until your head is inside the heat view, with a little room to spare."}
+                    "fix": "Tilt it up until your head is inside the thermal view, with a little room to spare."}
         if f.get("posture") != "upright":
             return {"ok": False, "say": "Stand up straight for a moment, in the middle of the room.",
                     "fix": "Stand still, facing the sensor, for a couple of seconds."}
@@ -1318,7 +1327,7 @@ def guide_check(u, step):
         if config.USE_MOCK_IMU and not config.DEV:
             return {"ok": False, "say": "No motion sensor is connected yet.",
                     "fix": "Switch the motion sensor on and charge it. Until it's connected, a real fall can't be felt."}
-        sim = config.USE_MOCK_IMU                  # only with --dev: test data, never called connected
+        sim = config.USE_MOCK_IMU
         if not (a["moved"] and now - a["moved"] < 15):
             return {"ok": False, "say": "Test data is coming in, not a motion sensor." if sim else "Connected. Give it a gentle shake.",
                     "fix": "Hold it in your hand and shake it gently for a second or two.", "sim": sim}
@@ -1334,7 +1343,7 @@ def guide_check(u, step):
         people = [x for x in users.list_users(home) if x["active"] and x["role"] == role and x["id"] != u["id"]]
         waiting = [i for i in users.pending_invites(home=home) if i["role"] == role]
         who_ = "family" if step == "family" else "caregivers"
-        said = ([f"{len(people)} {'person has' if len(people) == 1 else 'people have'} joined"] if people else []) + \
+        said = ([f"{len(people)} {'user has' if len(people) == 1 else 'users have'} joined"] if people else []) + \
                ([f"{len(waiting)} invite{'s are' if len(waiting) != 1 else ' is'} waiting to be used"] if waiting else [])
         return {"ok": bool(said), "say": (", and ".join(said) + ".").capitalize() if said else f"No {who_} invited yet."}
     if step == "escalation":
@@ -1349,7 +1358,7 @@ def guide_check(u, step):
 
 def _alert_open(u):
     """An alert is open for this account's place: Ember stays out of the way."""
-    if u["role"] == "family" and fall_news(place(u)):       # the family's urgent "there has been a fall"
+    if u["role"] == "family" and fall_news(place(u)):
         return True
     return here(u) and detector.snapshot().get("state") in ("verifying", "confirmed", "responding")
 
@@ -1357,8 +1366,7 @@ def _alert_open(u):
 @app.get("/api/guide/setup")
 @allow("configure")
 def api_guide_setup():
-    """Where the setup is. Steps done another way since (the address typed in Settings, an invite sent from People)
-    tick themselves off, without moving anyone to another step."""
+    """Where the setup is; steps done elsewhere since are ticked off."""
     u = current_user()
     home, mode = place(u), _mode(u)
     p = guide.progress(home, mode)
@@ -1375,7 +1383,7 @@ def api_guide_setup_save():
     u, b = current_user(), _body()
     home, mode = place(u), _mode(u)
     if b.get("finish"):
-        guide.welcomed(u["id"])              # the setup was their welcome
+        guide.welcomed(u["id"])
         return jsonify(guide.finish(home, mode))
     if b.get("reopen"):
         guide.finish(home, mode, done=False)
@@ -1407,14 +1415,14 @@ def api_guide_check(step):
 @app.get("/api/guide/tip")
 @allow()
 def api_guide_tip():
-    """Ember's tip for this page and the first-sign-in welcome. Neither while an alert is open."""
+    """Ember's tip for this page and the first-sign-in welcome."""
     u = current_user()
     on = guide.tips_on(u)
     if _alert_open(u):
         return jsonify({"tip": None, "welcome": None, "tips_on": on, "paused": True})
     mode = _mode(u)
     first_admin = min((x["id"] for x in users.list_users(place(u)) if x["role"] == "admin"), default=None)
-    set_up = u["role"] == "admin" and u["id"] == first_admin        # set the centre up: the guided setup was their welcome
+    set_up = u["role"] == "admin" and u["id"] == first_admin
     return jsonify({"tip": guide.tip_for(u, mode, request.args.get("page", "")),
                     "welcome": None if set_up else guide.welcome_for(u, mode), "tips_on": on, "paused": False})
 
@@ -1475,7 +1483,7 @@ def api_audit():
 
 
 def _home_card(h):
-    """A home as the admin's People page shows it: its kit, who it's for, its accounts."""
+    """A home as the admin's Users page shows it: its kit, who it's for, its accounts."""
     s = settings.of(h["id"]) if h["claimed"] else {}
     people = users.list_users(h["id"])
     return {"id": h["id"], "kit_id": h["kit_id"], "claimed": h["claimed"], "created_ts": h["created_ts"],
@@ -1521,6 +1529,18 @@ def api_homes_remove(hid):
     homes.remove(hid)
     users.audit(u["id"], u["name"], "Removed a home kit", h["kit_id"])
     return jsonify({"ok": True})
+
+
+def _follow(u):
+    """This laptop stands in for every customer's own hub, so its sensors follow whoever signs in."""
+    home = u["home_id"]
+    if home == settings.at() or (home is not None and not (homes.get(home) or {}).get("claimed")):
+        return
+    if detector.snapshot()["state"] in ("verifying", "confirmed", "responding") or recorder.active:
+        return
+    settings.save({"sensors_at": home})
+    _sensors_moved()
+    log.info("sensors now watch %s", f"home {home}" if home is not None else "the care centre")
 
 
 def _sensors_moved():
@@ -1593,7 +1613,9 @@ def api_care_done(nid):
         return jsonify({"error": "No such request."}), 404
     if note["done_ts"]:
         return jsonify({"error": f"{note['done_by']} already answered this."}), 400
-    text = str(_body().get("text", "")).strip() or f"Checked on {settings.of(None).get('person_name') or 'them'}. All good."
+    text = str(_body().get("text", "")).strip()
+    if not text:
+        return jsonify({"errors": {"text": "Write your reply first."}}), 400
     users.finish_request(nid, u, text)
     users.audit(u["id"], u["name"], "Answered a check-in request", f"From {note['author']}: {text[:60]}")
     refresh_care(force=True)
@@ -1733,26 +1755,39 @@ def api_activity():
 @app.get("/api/settings")
 @allow()
 def api_get_settings():
-    u = current_user()
-    return jsonify(settings.of(place(u)) if can(u, "configure") else public_settings(place(u)))
+    return jsonify(_settings_for(current_user()))
+
+
+def _settings_for(u):
+    """This account's place's settings: all of them for whoever sets it up; where the sensors are, only for the Kinemera admin."""
+    s = settings.of(place(u)) if can(u, "configure") else public_settings(place(u))
+    return s if _hub_admin(u) else {k: v for k, v in s.items() if k != "sensors_at"}
 
 
 @app.get("/api/emergency")
 @allow("respond", "configure", "care_read")
 def api_emergency():
-    """What whoever responds to a fall needs to get help there: the emergency number, where to send it, and the health information paramedics ask for."""
+    """The emergency number, address and health information, for whoever responds."""
     s = settings.of(place(current_user()))
     return jsonify({k: s.get(k, "") for k in ("person_name", "room_name", "place_name", "emergency_number",
                                                "address", "medical_info", "doctor")})
 
 
-ROOM_SETTINGS = ("room_name", "person_name", "place_name", "verification_sec", "sensitivity",
-                 "rest_zones", "still_alert_hours", "bed_alert_min", "voice_checkin")
+ROOM_SETTINGS = ("room_name", "person_name", "verification_sec", "sensitivity",
+                 "rest_zones", "still_alert_hours", "bed_alert_min", "voice_checkin", "voice")
 SETTING_CAPS = {
-    "configure": ROOM_SETTINGS + ("escalate_after_sec", "emergency_number", "address", "medical_info", "doctor"),
-    "room_settings": ROOM_SETTINGS,              # caregivers run the room day to day
+    "configure": ROOM_SETTINGS + ("place_name", "escalate_after_sec", "emergency_number", "address", "medical_info", "doctor"),
+    "room_settings": ROOM_SETTINGS,
     "research": ("detector_mode", "ai_threshold"),
 }
+
+
+def settable(u):
+    """The settings keys this account may change."""
+    keys = {k for cap, ks in SETTING_CAPS.items() if can(u, cap) for k in ks}
+    if place(u) is not None:
+        keys &= set(homes.OWN)
+    return keys
 TEXT_LIMITS = {"address": 200, "medical_info": 600, "doctor": 120}
 MAX_ZONES = 6
 
@@ -1776,10 +1811,10 @@ def _clean_zones(zones):
     return out
 
 
-CHANGE_WORDS = {      # what a setting or an account field is called on the page, for the activity log
+CHANGE_WORDS = {
     "room_name": "Room name", "person_name": "Name of the person", "place_name": "Care centre name",
     "verification_sec": "Countdown before the alarm", "sensitivity": "Impact sensitivity", "rest_zones": "Beds and sofas",
-    "still_alert_hours": "No movement during the day", "bed_alert_min": "Out of bed at night", "voice_checkin": "Voice check-in",
+    "still_alert_hours": "No movement during the day", "bed_alert_min": "Out of bed at night", "voice_checkin": "Voice check-in", "voice": "Voice",
     "escalate_after_sec": "Alert every caregiver after", "emergency_number": "Emergency number", "address": "Where to send help",
     "medical_info": "Health information", "doctor": "Doctor or clinic", "detector_mode": "Who decides when to check",
     "ai_threshold": "Start a fall check at", "name": "Name", "role": "Role", "phone": "Phone", "relationship": "Relationship",
@@ -1813,9 +1848,31 @@ def _said(key, value):
         shown = ROLE_NAMES.get(value, value)
     elif key == "detector_mode":
         shown = {"ai": "AI model", "rules": "old rules"}.get(value, value)
+    elif key == "voice":
+        shown = voicemod.VOICES.get(value, (value,))[0]
     else:
         shown = value if value != "" else "none"
     return f"{word}: {shown}"
+
+
+voice_samples = {"speaker": None, "wav": {}}
+
+
+@app.get("/api/voice/sample/<key>")
+@allow("configure", "room_settings")
+def api_voice_sample(key):
+    """How a voice sounds, played in the browser on the Settings page (the room speaker stays quiet)."""
+    if key not in voicemod.voices():
+        return jsonify({"error": "That voice isn't installed on this hub."}), 404
+    if key not in voice_samples["wav"]:
+        try:
+            sp = voice.speaker or voice_samples["speaker"] or voicemod.Speaker(lambda: key)
+            voice_samples["speaker"] = voice_samples["speaker"] or (sp if voice.speaker is None else None)
+            voice_samples["wav"][key] = voicemod.wav_bytes(*sp.audio(voicemod.SAMPLE, key))
+        except Exception as e:
+            log.warning("voice sample %s: %s", key, e)
+            return jsonify({"error": "That voice couldn't play right now."}), 503
+    return Response(voice_samples["wav"][key], mimetype="audio/wav", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.post("/api/settings")
@@ -1823,9 +1880,7 @@ def _said(key, value):
 def api_save_settings():
     u = current_user()
     home = place(u)
-    mine = {k for cap, keys in SETTING_CAPS.items() if can(u, cap) for k in keys}
-    if home is not None:                                 # a home sets only its own things, never the hub's
-        mine &= set(homes.OWN)
+    mine = settable(u)
     data = {k: v for k, v in _body().items() if k in mine}
     errors = {}
     if "room_name" in data:
@@ -1867,7 +1922,7 @@ def api_save_settings():
                 raise ValueError
         except (TypeError, ValueError):
             errors["ai_threshold"] = "Choose between 30% and 95%."
-    for key, allowed in (("still_alert_hours", (0, 2, 3, 4)), ("bed_alert_min", (0, 10, 20, 30))):     # the choices Settings offers
+    for key, allowed in (("still_alert_hours", (0, 2, 3, 4)), ("bed_alert_min", (0, 10, 20, 30))):
         if key in data:
             try:
                 data[key] = int(data[key])
@@ -1879,14 +1934,16 @@ def api_save_settings():
         errors["sensitivity"] = "Unknown sensitivity."
     if "voice_checkin" in data and not isinstance(data["voice_checkin"], bool):
         errors["voice_checkin"] = "Choose on or off."
+    if "voice" in data and data["voice"] not in voicemod.voices():
+        errors["voice"] = "Choose one of the voices."
     if errors:
         return jsonify({"errors": errors}), 400
     before = settings.of(home)
     changed = {k: v for k, v in data.items() if before.get(k) != v}
-    saved = settings.save(data, home)
+    settings.save(data, home)
     if changed:
         users.audit(u["id"], u["name"], "Changed settings", ", ".join(_said(k, v) for k, v in changed.items()))
-    return jsonify(saved if can(u, "configure") else public_settings(home))
+    return jsonify(_settings_for(u))
 
 
 @app.get("/api/record")
@@ -2008,12 +2065,11 @@ def api_thermal_source():
     return jsonify({"source": src})
 
 
-live_socks = {}                            # account id -> its open live connections
+live_socks = {}
 
 
 def sign_out_live(user_id):
-    """An account was turned off or its password changed: its open screens leave every live room at once, so nothing
-    more reaches them, and are told to check their sign-in (they reconnect if they may, or go to sign-in)."""
+    """Removes an account's open screens from every live room and tells them to sign in again."""
     for sid in list(live_socks.pop(user_id, ())):
         for r in socketio.server.manager.get_rooms(sid, "/"):
             if r != sid:
@@ -2031,10 +2087,10 @@ def on_disconnect(*_):
 def on_connect():
     u = current_user()
     if u is None or u["must_change"]:
-        return False                       # not signed in: refuse the live connection
+        return False
     live_socks.setdefault(u["id"], set()).add(request.sid)
     home = place(u)
-    if can(u, "monitor") or can(u, "devices") or can(u, "heat_view"):     # the Devices page shows the raw signals too
+    if can(u, "monitor") or can(u, "devices") or can(u, "heat_view"):
         join_room(room("live", home))
     join_room(room("full" if _full_status(u) else "summary", home))
     join_room(room("place", home))
@@ -2059,7 +2115,7 @@ def _socket_user():
 
 
 def on_call(u):
-    """In a care centre the caregivers off duty aren't there: they're alerted, and can answer, only once every caregiver is."""
+    """Off-duty caregivers in a care centre can answer only once every caregiver is alerted."""
     return not (u["role"] == "caregiver" and _mode(u) == "centre" and not u["on_duty"]
                 and not detector.snapshot().get("escalated"))
 
@@ -2069,7 +2125,7 @@ def on_cancel():
     u = _socket_user()
     if u is None or not here(u):
         return
-    ends_test = can(u, "test_alert") and not can(u, "respond") and detector.snapshot().get("is_test")   # the admin who sent it
+    ends_test = can(u, "test_alert") and not can(u, "respond") and detector.snapshot().get("is_test")
     if not ((can(u, "false_alarm") and on_call(u)) or ends_test):
         return
     event_id = detector.cancel(by=u["name"])
@@ -2100,7 +2156,7 @@ def on_ack():
 
 @socketio.on("record_outcome")
 def on_outcome(data=None):
-    """The responder, with the resident, records whether it was a real fall. That closes the alert."""
+    """The responder, with the resident, records whether it was a real fall."""
     u = _socket_user()
     data = data if isinstance(data, dict) else {}
     outcome = data.get("outcome")
@@ -2139,7 +2195,7 @@ def on_simulate():
 
 @socketio.on("voice_message")
 def on_voice_message(data=None):
-    """A quick message for the room speaker to say: anyone the alarm rings for while it rings, then whoever said I'm on it."""
+    """A quick message for the room speaker to say."""
     u = _socket_user()
     key = data.get("say") if isinstance(data, dict) else None
     if u is None or not here(u) or key not in voicemod.MESSAGES:
@@ -2180,11 +2236,11 @@ def main():
     settings.value = db.get_settings()
     db.here["home"] = settings.at()
     refresh_care(force=True)
-    if os.environ.get("THERMAL_SOURCE") in THERMAL_CHOICES:     # set on the command line: use it for this run
+    if os.environ.get("THERMAL_SOURCE") in THERMAL_CHOICES:
         settings.save({"thermal_source": os.environ["THERMAL_SOURCE"]})
     log.info("dashboard started, thermal=%s phone=%s", wanted_source(),
              "mock" if config.USE_MOCK_IMU else config.PHONE_URL)
-    voice.begin()                           # finds the speaker, microphone and speech model in the background
+    voice.begin()
     for fn in (thermal_loop, imu_loop, status_loop, model_loop):
         threading.Thread(target=keep_alive(fn), name=fn.__name__, daemon=True).start()
     host = "127.0.0.1" if config.DASHBOARD_HOST in ("127.0.0.1", "localhost") else _lan_ip()
@@ -2197,9 +2253,9 @@ def main():
         print(f"  New hub. Setup code: {kit.show(code)} (as on the label under the hub).")
         print(f"  Set it up here, with the code already filled in: {url}")
         print("  A care centre's admin can also be made here: python -m edge.users create-admin <username>")
-    if "--open" in sys.argv:                # open the browser once the hub is answering
+    if "--open" in sys.argv:
         threading.Timer(1.5, webbrowser.open, (url,)).start()
-    print("  Developer tools are on (training data, AI model page, heat source switch)." if config.DEV
+    print("  Developer tools are on (training data, AI model page, thermal source switch)." if config.DEV
           else "  Developer tools are off. Start with --dev for training data and the AI model page.")
     if host != "127.0.0.1":
         print("  Phones on the same Wi-Fi can open that link and sign in.")

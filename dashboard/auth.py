@@ -10,7 +10,7 @@ from edge import users
 
 KEY_FILE = config.DB_PATH.parent / "secret_key"
 SAFE = ("GET", "HEAD", "OPTIONS")
-get_mode = lambda: "centre"            # set by the dashboard: "centre" or "home" (decides family permissions)
+get_mode = lambda: "centre"
 
 
 def init_app(app):
@@ -19,7 +19,7 @@ def init_app(app):
         KEY_FILE.write_text(secrets.token_hex(32))
     app.secret_key = KEY_FILE.read_text().strip()
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                      SESSION_COOKIE_NAME="kinemera_session" + (f"_{config.SITE}" if config.SITE else ""),   # two installations on one laptop keep separate sign-ins
+                      SESSION_COOKIE_NAME="kinemera_session" + (f"_{config.SITE}" if config.SITE else ""),
                       PERMANENT_SESSION_LIFETIME=timedelta(days=30))
 
     @app.before_request
@@ -35,10 +35,10 @@ def current_user():
         uid = session.get("uid")
         row = users.get(uid) if uid else None
         if row is not None and (not row["active"] or session.get("pw") != row["password_hash"][-12:]):
-            row = None                     # account turned off, or password changed elsewhere
+            row = None
         g.user = users.public(row) if row else None
         if g.user:
-            mode = "home" if g.user["home_id"] else get_mode()     # a family with their own kit is always at home
+            mode = "home" if g.user["home_id"] else get_mode()
             g.user["caps"] = sorted(users.caps(g.user, mode, dev=config.DEV))
             g.user["invite_roles"] = list(users.invite_roles(g.user, mode))
     return g.user
@@ -51,8 +51,8 @@ def can(u, cap):
 def sign_in(row, remember=False):
     session.clear()
     session["uid"] = row["id"]
-    session["pw"] = row["password_hash"][-12:]   # changing the password signs out other devices
-    session.permanent = bool(remember)     # not remembered: signed out when the browser closes
+    session["pw"] = row["password_hash"][-12:]
+    session.permanent = bool(remember)
     g.pop("user", None)
 
 
@@ -68,7 +68,7 @@ def sign_out():
 
 
 def allow(*need):
-    """API guard. allow() = any signed-in account; allow("configure") = needs that capability; allow("respond", "care_write") = needs any one of them."""
+    """API guard: any signed-in account, or one with any of the given capabilities."""
     def deco(fn):
         @wraps(fn)
         def wrapper(*a, **kw):

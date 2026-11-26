@@ -8,7 +8,7 @@ from edge import db, kit, users
 db.init_db(); users.init(); A.settings.value = db.get_settings(); A.refresh_care(True)
 app = A.app; app.testing = True
 H = {"X-Requested-With": "kinemera"}
-CODE = kit.label()["setup_code"]          # what's printed on this hub's label
+CODE = kit.label()["setup_code"]
 FAILS = []
 def ok(cond, msg):
     print(("PASS " if cond else "FAIL ") + msg)
@@ -102,6 +102,13 @@ if MODE == "centre":
     esc = A.settings.get()["escalate_after_sec"]
     ok(code(g, "post", "/api/settings", {"escalate_after_sec": 30, "emergency_number": "112"}) == 200
        and A.settings.get()["escalate_after_sec"] == esc and A.settings.get()["emergency_number"] != "112", "caregiver: can't change who gets alerted or the emergency details")
+    page = g.get("/app").get_data(as_text=True)
+    shown = sorted(__import__("json").loads(page.split("window.SETTABLE = ", 1)[1].split(";", 1)[0]))
+    ok(shown == sorted(["room_name", "person_name", "verification_sec", "sensitivity", "voice_checkin", "voice", "still_alert_hours",
+                        "bed_alert_min", "rest_zones"]), "caregiver: the Settings page offers exactly what the server accepts")
+    place = A.settings.get()["place_name"]
+    ok(code(g, "post", "/api/settings", {"place_name": "Elsewhere"}) == 200 and A.settings.get()["place_name"] == place,
+       "caregiver: the care centre's name stays with the admin")
     ok(code(g, "post", "/api/thermal-source", {"source": "webcam80"}) == 200 and A.wanted_source() == "webcam80"
        and code(g, "post", "/api/thermal-source", {"source": "webcam"}) == 200, "caregiver: switches the heat sensor too")
     ok(code(g, "post", "/api/thermal-source", {"source": "synthetic"}) == 400, "caregiver: only the two heat sensors")
@@ -115,8 +122,9 @@ if MODE == "centre":
     ok(code(f, "post", "/api/care", {"kind": "note", "text": "x"}) == 403, "family: no care notes")
     ok(code(f, "get", "/api/care") == 200, "family: reads the care log")
     req_ = next(n_ for n_ in f.get("/api/care").get_json()["notes"] if n_["kind"] == "request")
-    r = g.post(f"/api/care/{req_['id']}/done", json={}, headers=H)
-    ok(r.status_code == 200 and r.get_json()["done_text"] == "Checked on Mdm Tan. All good.", "an empty reply to a check-in request names the person, never 'her'")
+    ok(code(g, "post", f"/api/care/{req_['id']}/done", {"text": "   "}) == 400, "an empty reply to a check-in request is refused")
+    r = g.post(f"/api/care/{req_['id']}/done", json={"text": "Checked, she's resting"}, headers=H)
+    ok(r.status_code == 200 and r.get_json()["done_text"] == "Checked, she's resting", "a written reply to a check-in request is sent as written")
     nid_ = db.add_notice("still", A.time.time() - 3 * 3600)
     ok(code(f, "post", f"/api/notices/{nid_}/done") == 200 and users.audit_log(1)[0]["action"] == "Marked as checked",
        "a wellbeing notice: the activity log uses the button's words, Marked as checked")
@@ -208,7 +216,15 @@ if MODE == "centre":
     ok(code(h, "get", "/api/users") == 403 and code(h, "post", "/api/users", {"username": "zed", "name": "Zed", "role": "family"}) == 403
        and code(h, "post", f"/api/users/{hm['id']}/reset") == 403, "a home kit's main account can't add accounts or reset passwords: only the admin manages accounts")
     ok("aisha" not in [u_["username"] for u_ in a.get("/api/users").get_json()], "the centre's list stays the centre's")
-    hs = h.get("/api/status").get_json(); ok(hs["connected"] is False and hs["settings"]["person_name"] == "Grandma" and not hs["recent"], "not connected yet: its own person, no centre events")
+    ok(A.settings.at() == kitj["id"] and h.get("/api/status").get_json()["connected"] and a.get("/api/status").get_json()["connected"] is False,
+       "signing up a kit points the sensors at it, as its own hub would")
+    gs = g.get("/api/status").get_json()
+    ok("sensors_at_kit" not in gs and "sensors_at" not in gs["settings"] and "sensors_at" not in g.get("/api/settings").get_json()
+       and "sensors_at" not in h.get("/api/settings").get_json() and not any("Grandma" in e_["detail"] or e_["action"] == "Moved the sensors" for e_ in users.audit_log(50)),
+       "the care centre is never told about the home: not in its status, its settings or its activity log")
+    ok(next(x for x in a.get("/api/homes").get_json() if x["id"] == kitj["id"])["sensors_here"], "only the Kinemera admin sees where the sensors are")
+    ok(code(a, "post", "/api/sensors", {"home": None}) == 200 and A.settings.at() is None, "the admin can point them back at the centre")
+    hs = h.get("/api/status").get_json(); ok(hs["connected"] is False and hs["settings"]["person_name"] == "Grandma" and not hs["recent"], "not connected now: its own person, no centre events")
     ok(code(h, "get", f"/api/clips/{centre_event}") == 404 and code(h, "get", f"/api/clips/{centre_event}/thumb") == 404, "a home can't open the centre's replays")
     st = h.post("/api/settings", json={"sensitivity": "high", "address": "12 Jalan Mawar", "escalate_after_sec": 30, "place_name": "x"}, headers=H).get_json()
     ok(st["sensitivity"] == "high" and A.settings.value["sensitivity"] != "high" and A.settings.value["escalate_after_sec"] != 30 and A.settings.value["place_name"] == "Sunrise", "a home's settings are its own, and it can't change the centre's")
@@ -216,6 +232,9 @@ if MODE == "centre":
     hinv = h.post("/api/invites", json={"role": "family", "name": "Omar", "relationship": "Son"}, headers=H).get_json()
     m = client(); ok(m.post("/api/join", json={"code": hinv["code"], "name": "Omar", "email": "omar@example.com", "username": "omar", "password": "omar-pass-1"}, headers=H).status_code == 200, "family joins the home with its invite")
     ok(m.get("/api/me").get_json()["home_id"] == kitj["id"], "they belong to that home")
+    ok(A.settings.at() == kitj["id"], "someone of that home signs in: the sensors follow them home")
+    r = client(); r.post("/api/login", json={"username": "admin", "password": "admin-pass-1"}, headers=H)
+    ok(A.settings.at() is None, "someone of the centre signs in: they follow back to the centre")
     card = next(x for x in a.get("/api/homes").get_json() if x["id"] == kitj["id"])
     ok(card["claimed"] and card["person_name"] == "Grandma" and {p["username"] for p in card["people"]} == {"aisha", "omar"} and card["setup_code"] is None, "the admin sees the home and its accounts (the code is gone once used)")
     ok(code(h, "patch", f"/api/users/{cg['user']['id']}", {"active": False}) in (403, 404) and code(h, "post", f"/api/users/{cg['user']['id']}/reset") in (403, 404), "a home can't touch the centre's accounts")
@@ -254,7 +273,7 @@ if MODE == "centre":
     import sqlite3, tempfile
     from pathlib import Path
     old_db, t_ = Path(tempfile.mkdtemp()) / "events.db", A.time.time()
-    with sqlite3.connect(old_db) as c_:                  # a database from before the outcome step
+    with sqlite3.connect(old_db) as c_:
         c_.execute("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, room TEXT NOT NULL, event_type TEXT NOT NULL "
                    "DEFAULT 'possible_fall', status TEXT NOT NULL, after_fall TEXT, peak_accel REAL, posture TEXT, confidence REAL, detector TEXT NOT NULL, "
                    "resolved_ts REAL, responder TEXT, escalated_ts REAL, escalate_reason TEXT, home_id INTEGER)")

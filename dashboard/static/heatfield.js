@@ -1,7 +1,7 @@
 "use strict";
 (function () {
   const W = 32, H = 24, FPS = 8, T_MIN = 20.6, T_MAX = 35.2, OUTSIDE = 0.42, ROOM = 21.6;
-  const LO = 20.2, HI = 34.4;                      // the smooth view's colour range: the room reads as deep violet
+  const LO = 20.2, HI = 34.4;
   const INFERNO = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
   const LUT = [], RGB = new Uint8ClampedArray(256 * 3);
   for (let i = 0; i < 256; i++) {
@@ -16,10 +16,10 @@
   const CHAIR = 24.5;
   function room(x, y) {
     let t = ROOM + 0.35 * Math.sin(x * 0.31 + 1.3) * Math.cos(y * 0.27 - 0.4) + 0.2 * Math.sin(x * 0.9 + y * 0.6);
-    t -= 1.6 * Math.exp(-(((x - 5) / 3.2) ** 2 + ((y - 4) / 2.4) ** 2));       // window: a little cooler
-    t += 1.2 * Math.exp(-(((x - 30.5) / 1.4) ** 2 + ((y - 9) / 4) ** 2));      // the laptop on a shelf
-    t += 0.9 * Math.exp(-(((x + 9) / 2.2) ** 2 + ((y - 15) / 5) ** 2));        // a lamp, out of the sensor's view
-    if (y >= 22) t -= 0.7;                                                      // floor
+    t -= 1.6 * Math.exp(-(((x - 5) / 3.2) ** 2 + ((y - 4) / 2.4) ** 2));
+    t += 1.2 * Math.exp(-(((x - 30.5) / 1.4) ** 2 + ((y - 9) / 4) ** 2));
+    t += 0.9 * Math.exp(-(((x + 9) / 2.2) ** 2 + ((y - 15) / 5) ** 2));
+    if (y >= 22) t -= 0.7;
     return t;
   }
 
@@ -36,7 +36,7 @@
   function sitting(x, breath = 0) {
     return { head: [x - .7, 11.7 + breath], neck: [x - .6, 13.2 + breath], hip: [x - .2, 17.4], kneeA: [x + 2.5, 17.6], footA: [x + 2.7, 22], kneeB: [x + 2.3, 17.8], footB: [x + 2.4, 22], hand: [x + 1.6, 16.6] };
   }
-  function lying(x) {                         // feet at x, head to the right
+  function lying(x) {
     return { head: [x + 12.8, 20.7], neck: [x + 11.3, 20.8], hip: [x + 6.4, 21], kneeA: [x + 3.2, 21.2], footA: [x, 21.5], kneeB: [x + 3.2, 21.4], footB: [x + .2, 21.6], hand: [x + 8.5, 20.2] };
   }
   function mix(a, b, t) {
@@ -44,7 +44,7 @@
     for (const k in a) o[k] = [a[k][0] + (b[k][0] - a[k][0]) * t, a[k][1] + (b[k][1] - a[k][1]) * t];
     return o;
   }
-  function falling(x, t) {                    // tips over around the feet, faster and faster, then settles
+  function falling(x, t) {
     const a = standing(x), ang = (Math.PI / 2) * Math.min(1, t * t * 1.15), o = {};
     const c = Math.cos(ang), s = Math.sin(ang);
     for (const k in a) { const dx = a[k][0] - x, dy = a[k][1] - 22; o[k] = [x - dy * s + dx * c, 22 + dy * c + dx * s]; }
@@ -57,7 +57,7 @@
     const t = l ? clamp01(((px - a[0]) * vx + (py - a[1]) * vy) / l) : 0;
     return Math.hypot(px - a[0] - vx * t, py - a[1] - vy * t);
   }
-  function bodyHeat(p, x, y) {                // a sensor pixel averages a small patch: sample it 3 x 3
+  function bodyHeat(p, x, y) {
     let sum = 0;
     for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) {
       const px = x + (sx + .5) / 3, py = y + (sy + .5) / 3;
@@ -212,7 +212,7 @@
     ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.1 * dpr; contour(ctx, g, UW, UH, ROOM + 2.6, sx / 2, sy / 2);
     ctx.strokeStyle = "rgba(255,255,255,.26)"; ctx.setLineDash([3 * dpr, 4 * dpr]); contour(ctx, g, UW, UH, ROOM + 6, sx / 2, sy / 2);
     ctx.setLineDash([]); ctx.restore();
-    if (zone) {                                          // a bed or sofa, marked the way the Devices page does
+    if (zone) {
       const zx = x0 + zone.c0 * sx, zy = y0 + zone.r0 * sy, zw = (zone.c1 - zone.c0 + 1) * sx, zh = (zone.r1 - zone.r0 + 1) * sy;
       ctx.fillStyle = "rgba(143,176,255,.1)"; ctx.fillRect(zx, zy, zw, zh);
       ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = "rgba(200,215,255,.7)"; ctx.strokeRect(zx, zy, zw, zh); ctx.setLineDash([]);
@@ -271,10 +271,10 @@
       opts.onLayout && opts.onLayout({ x: L.wx / dpr, y: L.wy / dpr, w: L.cell * W / dpr, h: L.cell * H / dpr, cell: L.cell / dpr });
     }
     function step(t, noise = true) {
-      if (!L) return;                                      // not laid out yet (hidden, e.g. on a phone)
+      if (!L) return;
       lastT = t;
       const target = script(t).seat ? 1 : 0;
-      seat += (target - seat) * (target ? .08 : .012);     // a warm seat cools slowly after they stand up
+      seat += (target - seat) * (target ? .08 : .012);
       const s = compute(script, t, L, temps, seat, noise);
       alert = (s.alert || 0) > .5;
       if (s.cap && opts.onCaption) {
@@ -313,7 +313,7 @@
     const ctx = canvas.getContext("2d"), alert = opts.alert ?? (s.alert || 0) > .5;
     if ((opts.render || "smooth") === "pixels") {
       drawPixels(ctx, canvas.width, canvas.height, L, temps, dpr, alert);
-      if (opts.zone) {                                   // a marked bed or sofa: a dashed outline round its squares
+      if (opts.zone) {
         const z = opts.zone, x0 = L.gx + (L.i0 + z.c0) * L.cell, y0 = L.gy + (L.j0 + z.r0) * L.cell;
         ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = "rgba(200,215,255,.75)";
         ctx.strokeRect(x0, y0, (z.c1 - z.c0 + 1) * L.cell, (z.r1 - z.r0 + 1) * L.cell); ctx.setLineDash([]);

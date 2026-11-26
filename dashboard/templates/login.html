@@ -52,11 +52,11 @@
         <label class="field"><span>You're their <em>optional</em></span><input name="relationship" maxlength="30" autocomplete="off" placeholder="Type how you're related" data-picks="Daughter|Son|Granddaughter|Grandson|Wife|Husband"></label>
         <label class="field"><span>Phone <em>optional</em></span><input name="phone" maxlength="24" inputmode="tel" autocomplete="tel" placeholder="012-345 6789"><small>Shown to the family on the alert screen, so they can call you.</small><small class="err" data-err="phone"></small></label>
         {% endif %}
-        <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false"><small>Only for resetting your password if you forget it.</small><small class="err" data-err="email"></small></label>
+        <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false"><small class="err" data-err="email"></small></label>
         <label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24"><small>What you type to sign in. Letters, numbers, dots and dashes.</small><small class="err" data-err="username"></small></label>
         <label class="field"><span>Password</span>
           <span class="pw"><input name="password" type="password" autocomplete="new-password"><button type="button" class="pw-show" aria-label="Show password">Show</button></span>
-          <ul class="rules" aria-label="Password rules"><li data-rule="len">8 or more characters</li><li data-rule="mix">Not only letters or only numbers</li></ul><small class="err" data-err="password"></small></label>
+          <ul class="rules" aria-label="Password requirements"><li data-rule="len">At least 8 characters</li><li data-rule="mix">A letter and a number or symbol</li></ul><small class="err" data-err="password"></small></label>
       </section>
       <p class="form-error" role="alert"></p>
       <button class="btn btn-primary btn-block" type="submit">{{ "Create the admin account" if centre else "Start watching over them" }}</button>
@@ -94,7 +94,7 @@
       <p class="gate-help">Hi {{ me.name.split()[0] }}. You signed in with a temporary password. Pick one only you know before you carry on.</p>
       <label class="field"><span>New password</span>
         <span class="pw"><input name="new" type="password" autocomplete="new-password" required autofocus><button type="button" class="pw-show" aria-label="Show password">Show</button></span>
-        <ul class="rules" aria-label="Password rules"><li data-rule="len">8 or more characters</li><li data-rule="mix">Not only letters or only numbers</li></ul><small class="err" data-err="new"></small></label>
+        <ul class="rules" aria-label="Password requirements"><li data-rule="len">At least 8 characters</li><li data-rule="mix">A letter and a number or symbol</li></ul><small class="err" data-err="new"></small></label>
       <p class="form-error" role="alert"></p>
       <button class="btn btn-primary btn-block" type="submit" data-busy="Saving">Save and continue</button>
       <button class="btn btn-secondary btn-block" type="button" data-signout>Sign out</button>
@@ -125,11 +125,11 @@
       <label class="field"><span>Your name</span><input name="name" autocomplete="name" maxlength="40"><small class="err" data-err="name"></small></label>
       <label class="field" id="join-rel"><span>You're their <em>optional</em></span><input name="relationship" maxlength="30" autocomplete="off" placeholder="Type how you're related" data-picks="Daughter|Son|Granddaughter|Grandson|Wife|Husband"></label>
       <label class="field"><span>Phone <em>optional</em></span><input name="phone" maxlength="24" inputmode="tel" autocomplete="tel" placeholder="012-345 6789"><small id="join-phone-help"></small><small class="err" data-err="phone"></small></label>
-      <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false"><small>Only for resetting your password if you forget it.</small><small class="err" data-err="email"></small></label>
+      <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false"><small class="err" data-err="email"></small></label>
       <label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24"><small>What you'll type to sign in.</small><small class="err" data-err="username"></small></label>
       <label class="field"><span>Password</span>
         <span class="pw"><input name="password" type="password" autocomplete="new-password"><button type="button" class="pw-show" aria-label="Show password">Show</button></span>
-        <ul class="rules" aria-label="Password rules"><li data-rule="len">8 or more characters</li><li data-rule="mix">Not only letters or only numbers</li></ul><small class="err" data-err="password"></small></label>
+        <ul class="rules" aria-label="Password requirements"><li data-rule="len">At least 8 characters</li><li data-rule="mix">A letter and a number or symbol</li></ul><small class="err" data-err="password"></small></label>
       <p class="form-error" role="alert"></p>
       <button class="btn btn-primary btn-block" type="submit" data-busy="Creating your account">Create my account</button>
       <button class="btn btn-secondary btn-block" type="button" id="other-code">Use a different code</button>
@@ -161,7 +161,7 @@
       <label class="field"><span>Username or email</span><input name="who" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" autofocus><small class="err" data-err="who"></small></label>
       <p class="form-error" role="alert"></p>
       <button class="btn btn-primary btn-block" type="submit" data-busy="Sending">Email me a link</button>
-      <p class="gate-foot">No email on your account? Ask the care centre's admin, or the family member who set Kinemera up, to reset it for you from the People page.</p>
+      <p class="gate-foot">No email on your account? Ask the care centre's admin, or the family member who set Kinemera up, to reset it for you from the Users page.</p>
     </form>
     <div class="gate-form" id="forgot-sent" hidden>
       <h1 tabindex="-1">Check your email</h1>
@@ -177,7 +177,7 @@
       <p class="gate-help">Hi {{ who }}. Pick a password only you know. Every device signed in with the old one is signed out.</p>
       <label class="field"><span>New password</span>
         <span class="pw"><input name="new" type="password" autocomplete="new-password" autofocus><button type="button" class="pw-show" aria-label="Show password">Show</button></span>
-        <ul class="rules" aria-label="Password rules"><li data-rule="len">8 or more characters</li><li data-rule="mix">Not only letters or only numbers</li></ul><small class="err" data-err="new"></small></label>
+        <ul class="rules" aria-label="Password requirements"><li data-rule="len">At least 8 characters</li><li data-rule="mix">A letter and a number or symbol</li></ul><small class="err" data-err="new"></small></label>
       <p class="form-error" role="alert"></p>
       <button class="btn btn-primary btn-block" type="submit" data-busy="Saving">Save new password</button>
     </form>
@@ -215,6 +215,7 @@
 <script id="page-data" type="application/json">{{ {"invite": invite if screen == "join" else None} | tojson }}</script>
 <script src="{{ asset('heatfield.js') }}"></script>
 <script src="{{ asset('picks.js') }}"></script>
+<script src="{{ asset('password.js') }}"></script>
 <script src="{{ asset('gate.js') }}"></script>
 </body>
 </html>

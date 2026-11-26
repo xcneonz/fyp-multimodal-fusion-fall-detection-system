@@ -1,21 +1,6 @@
-"""
-Accounts, the care log and the activity log, stored in the same SQLite file as the events.
+"""Accounts, the care log and the activity log, stored in the same SQLite file as the events.
 
-users    one row per person who can sign in (admin, caregiver, family)
-invites  join links / codes: the admin (or a caregiver, for family) creates one, the person opens it
-         and makes their own account. Single use, expires after INVITE_DAYS.
-notes    the care log: check-ins, notes, family check-in requests, notes on an incident
-audit    who did what and when (sign-ins, responses to alerts, setting changes, account changes)
-resets   "forgot your password" links: single use, for RESET_MINUTES. Only a hash of each link is kept.
-
-Accounts, invites and the activity log belong to a place: home_id is NULL for the care centre (or the home this
-hub belongs to), or one of the homes with their own kit (edge/homes.py). People only see the people of their place.
-
-Passwords are never stored, only a salted hash (werkzeug, scrypt).
-
-Forgot the admin password? From the project folder:
-    python -m edge.users reset <username>
-prints a new temporary password for that account.
+    python -m edge.users reset <username>          prints a new temporary password for that account
 """
 import hashlib
 import re
@@ -41,14 +26,12 @@ CAPS = {
     "family_home_primary": {"incidents", "respond", "false_alarm", "manage_users", "invite", "configure",
                             "devices", "test_alert", "export", "heat_sensor", "heat_view"},
 }
-# heat_view: the live thermal view on Home. At home the family are the ones who go and check, so they see the room
-# (only warmth, never a picture). Care centre staff have it through "monitor"; a centre's family doesn't.
 DEV_CAPS = {"admin": {"research", "false_alarm"}}
 INVITE_ROLES = {"admin": ("family", "caregiver", "admin"), "caregiver": ("family",), "family": ("family",)}
 
 
 def caps(user, mode, dev=False):
-    """The set of capabilities for an account (a users.public() dict) in the given care mode. dev=True adds the developer tools (dashboard started with --dev)."""
+    """The account's capabilities in this care mode; dev=True adds the developer tools."""
     if not user:
         return set()
     role = user["role"]
@@ -57,8 +40,8 @@ def caps(user, mode, dev=False):
     else:
         key = role
     out = set(CAPS.get(key, ())) | (DEV_CAPS.get(role, set()) if dev else set())
-    if user.get("home_id") is not None:      # a home kit on a care centre's hub: its admin manages the accounts
-        out.discard("manage_users")          # (usernames, passwords, turning off); the family still invites
+    if user.get("home_id") is not None:
+        out.discard("manage_users")
     return out
 
 
@@ -67,10 +50,10 @@ def invite_roles(user, mode):
     if "invite" not in caps(user, mode):
         return ()
     return INVITE_ROLES.get(user["role"], ())
-MAX_FAILS, LOCK_SEC = 5, 300             # 5 wrong passwords locks the account for 5 minutes
+MAX_FAILS, LOCK_SEC = 5, 300
 MIN_PASSWORD = 8
 INVITE_DAYS = 7
-CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O, 1/I/L: easy to read out and type
+CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LEN = 8
 RESET_MINUTES = 30
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -109,7 +92,7 @@ def init():
             done_by   TEXT,
             done_text TEXT
         )""")
-        if "is_primary" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:     # older databases
+        if "is_primary" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
             c.execute("ALTER TABLE users ADD COLUMN is_primary INTEGER NOT NULL DEFAULT 0")
         c.execute("""CREATE TABLE IF NOT EXISTS invites (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -133,10 +116,10 @@ def init():
             action  TEXT NOT NULL,
             detail  TEXT NOT NULL DEFAULT ''
         )""")
-        for table in ("users", "invites", "audit"):                  # the place they belong to
+        for table in ("users", "invites", "audit"):
             if "home_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN home_id INTEGER")
-        if "email" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:  # for "forgot your password"
+        if "email" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
             c.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
         c.execute("""CREATE TABLE IF NOT EXISTS resets (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -191,9 +174,9 @@ def email_problem(email, user_id=None, required=False):
     """None when it's fine, else a sentence."""
     email = (email or "").strip()
     if not email:
-        return "Enter your email, so you can reset your password if you ever forget it." if required else None
+        return "Enter your email address." if required else None
     if len(email) > 120 or not EMAIL_RE.fullmatch(email):
-        return "That doesn't look like an email address."
+        return "Enter a valid email address, like name@example.com."
     other = by_email(email, active_only=False)
     if other is not None and other["id"] != user_id:
         return "Another account already uses that email."
@@ -211,8 +194,8 @@ def list_users(home=None):
 def check_password_rules(pw):
     if len(pw or "") < MIN_PASSWORD:
         return f"Use at least {MIN_PASSWORD} characters."
-    if pw.isdigit() or pw.isalpha():
-        return "Mix letters with numbers or symbols."
+    if not any(ch.isalpha() for ch in pw) or pw.isalpha():
+        return "Include a letter and a number or symbol."
     return None
 
 
@@ -249,7 +232,7 @@ def set_password(user_id, password, must_change=False):
 
 
 def temp_password():
-    """Easy to read out loud or type on a phone: e.g. 'river-4821-moss'."""
+    """Easy to read out loud or type on a phone: e.g."""
     words = ["river", "maple", "cloud", "ember", "stone", "lotus", "coral", "pine", "harbor", "orbit",
              "mango", "cedar", "delta", "willow", "comet", "sage", "amber", "fern", "tide", "moss"]
     return f"{secrets.choice(words)}-{secrets.randbelow(9000) + 1000}-{secrets.choice(words)}"
@@ -260,7 +243,7 @@ def verify(username, password):
     row = by_username(username or "")
     now = time.time()
     if row is None:
-        check_password_hash(generate_password_hash("x"), password or "")   # same time either way
+        check_password_hash(generate_password_hash("x"), password or "")
         return None, "Wrong username or password."
     if row["locked_until"] and row["locked_until"] > now:
         mins = max(1, round((row["locked_until"] - now) / 60))
@@ -329,7 +312,7 @@ def create_invite(role, by, name="", relationship=""):
     """by = the signed-in account dict."""
     now = time.time()
     with _lock, _conn() as c:
-        for _ in range(20):                           # 31^8 codes: a clash is very unlikely, but retry anyway
+        for _ in range(20):
             code = "".join(secrets.choice(CODE_CHARS) for _ in range(CODE_LEN))
             if not c.execute("SELECT 1 FROM invites WHERE code = ?", (code,)).fetchone():
                 break
@@ -360,7 +343,7 @@ def find_invite(code):
 
 
 def pending_invites(created_by=None, home=None):
-    """One place's invites not used, cancelled or expired yet. created_by limits it to one person's invites."""
+    """One place's invites not used, cancelled or expired yet."""
     q = "SELECT * FROM invites WHERE used_ts IS NULL AND revoked = 0 AND expires_ts > ? AND home_id IS ?"
     args = [time.time(), home]
     if created_by is not None:
@@ -535,7 +518,7 @@ def _main(argv):
             print(f"{argv[1]!r} already exists.")
             return 1
         if count() and db.get_settings().get("care_mode") == "home":
-            print("This installation is set up for home use, which has no admin. Add people from the People page.")
+            print("This installation is set up for home use, which has no admin. Add users from the Users page.")
             return 1
         pw = temp_password()
         create(argv[1], argv[1], "admin", pw, must_change=True)

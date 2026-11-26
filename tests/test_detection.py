@@ -9,7 +9,7 @@ def ok(cond, msg):
     print(("PASS " if cond else "FAIL ") + msg)
     if not cond: FAILS.append(msg)
 
-UP, SIDE = np.array([0, 0, 9.81]), np.array([9.81, 0, 0])      # how gravity reads on the waist: standing, lying on their side
+UP, SIDE = np.array([0, 0, 9.81]), np.array([9.81, 0, 0])
 outcomes = {}
 db.log_event = lambda *a, **k: len(outcomes) + 1
 db.update_event = lambda eid, status, after=None, *a, **k: outcomes.__setitem__(eid, (status, after))
@@ -19,7 +19,7 @@ db.set_outcome = lambda eid, outcome, by: found.__setitem__(eid, outcome) or Tru
 db.add_activity = lambda *a, **k: None
 clock = [1_000_000.0]
 D.time.time = lambda: clock[0]
-rng = np.random.default_rng(int(os.environ.get("SEED", "1")))      # sensor noise; SEED=n to try other noise
+rng = np.random.default_rng(int(os.environ.get("SEED", "1")))
 
 
 class Room:
@@ -42,10 +42,10 @@ class Room:
         for k in range(int(round(seconds / step))):
             clock[0] += step
             t = clock[0] - t0
-            if k % 5 == 0:                                   # heat sensor, 8 frames a second
+            if k % 5 == 0:
                 p = posture(t) if callable(posture) else posture
                 self.det.set_posture(p, zone(t) if callable(zone) else zone)
-            if k % 4 == 3 and imu:                            # motion sensor: 10 samples every 0.1 s
+            if k % 4 == 3 and imu:
                 ts = self.t_imu + np.arange(1, 11) / 100
                 self.t_imu = ts[-1]
                 vals = np.array([acc(x - t0) for x in ts]) + rng.normal(0, wobble, (10, 3))
@@ -53,7 +53,7 @@ class Room:
             elif not imu:
                 self.t_imu = clock[0]
             self.n += 1
-            if self.n % 40 == 0:                              # the dashboard ticks once a second
+            if self.n % 40 == 0:
                 self.det.tick()
         return self
 
@@ -66,7 +66,7 @@ def fall(lying=SIDE, at=0.5):
     def acc(t):
         if t < at: return UP
         if t < at + 0.4: return UP * 0.25
-        if t < at + 0.43: return lying * 3.6                 # the impact: about 25 m/s^2 above normal
+        if t < at + 0.43: return lying * 3.6
         return lying
     return acc
 
@@ -83,17 +83,37 @@ def run_steps(t):
 def state(r): return r.det.snapshot()["state"]
 
 
+STAY = 1 + D.AFTER_FALL_SEC + D.OUT_OF_VIEW_SEC + 0.5
+
 r = Room().warm_up()
 r.play(3, posture=lambda t: "upright" if t < 0.4 else "none", acc=fall())
-ok(r.starts == ["motion sensor"], f"fell out of view: the motion sensor starts the check with the AI in charge ({r.starts})")
+ok(not r.starts, f"fell out of view: no check for the first seconds, while they may still get up ({r.starts})")
+r.play(STAY - 3, posture="none", acc=lambda t: SIDE)
+ok(r.starts == ["motion sensor"], f"...stayed down out of view: the motion sensor starts the check ({r.starts})")
 r.play(4.5, posture="none", acc=lambda t: SIDE)
 st, after = outcomes.get(1, (None, None))
 ok(st == db.CONFIRMED and "out of the thermal sensor's view" in after, f"...and the alarm goes off after the 3 s countdown ({after})")
 ok(r.det.snapshot()["now"]["word"] == "On the floor, not moving, out of view", f"...and keeps saying they're still down ({r.det.snapshot()['now']['word']})")
 
 r = Room().warm_up("none")
-r.play(3, posture="none", acc=fall())
+r.play(STAY, posture="none", acc=fall())
 ok(r.starts == ["motion sensor"], "a fall in another room, never seen by the thermal sensor, is caught too")
+
+r = Room(rules=True).warm_up("none")
+r.play(3, posture="none", acc=fall())
+ok(not r.starts, f"old rules, out of view: a hard impact alone no longer starts a check ({r.starts})")
+r.play(STAY - 3, posture="none", acc=lambda t: SIDE)
+ok(r.starts == ["motion sensor"], f"...only once they've stayed down ({r.starts})")
+
+r = Room().warm_up("none")
+shake = lambda t: UP * (3.4 if (t % 1.7) < 0.03 else 1) + np.array([3.0, 2.0, 1.0]) * np.sin(2 * np.pi * 2.3 * t)
+r.play(30, posture="none", acc=shake)
+ok(not r.starts, f"30 s of sudden, jerky movement out of view, body upright: no check ({r.starts})")
+
+r = Room().warm_up("none")
+r.play(3, posture="none", acc=lambda t: UP * (3.6 if 1 <= t < 1.03 else 1) if t < 1.5 else SIDE * 0.15 + UP * 0.99)
+r.play(10, posture="none", acc=lambda t: UP)
+ok(not r.starts, f"a jolt out of view, then sitting down still and upright: no check ({r.starts})")
 
 r = Room().warm_up()
 r.play(1, posture="none")
@@ -107,23 +127,32 @@ ok(not r.starts, f"a hard jump landing out of view, then standing still: no chec
 r = Room(countdown=10).warm_up("none")
 r.play(3.2, posture="none", acc=fall())
 r.play(11, posture="none", acc=walk)
-ok(outcomes.get(1, (None,))[0] == db.RECOVERED, f"fell out of view, got up and walked off before the countdown ended: no alarm ({outcomes.get(1)})")
+ok(not r.starts, f"fell out of view, got up and walked off within seconds: no check at all ({r.starts})")
+
+r = Room(countdown=10).warm_up("none")
+r.play(STAY, posture="none", acc=fall())
+r.play(11, posture="none", acc=walk)
+ok(outcomes.get(1, (None,))[0] == db.RECOVERED, f"stayed down out of view, then got up and walked off before the countdown ended: no alarm ({outcomes.get(1)})")
 
 r = Room().warm_up("none")
-r.play(3, posture="none", acc=fall())
-r.play(4.5, posture="none", acc=lambda t: SIDE + np.array([2.6, 1.2, 0.8]) * np.sin(2 * np.pi * 1.3 * t))
+r.play(1.5, posture="none", acc=fall())
+r.play(STAY - 1.5 + 4.5, posture="none", acc=lambda t: SIDE + np.array([2.6, 1.2, 0.8]) * np.sin(2 * np.pi * 1.3 * t))
 st, after = outcomes.get(1, (None, None))
 ok(st == db.CONFIRMED and (after or "").startswith("Moving, but still on the floor"), f"out of view, moving but still turned over (trying to get up): alarm ({after})")
 
 r = Room().warm_up("none")
 r.play(1.0, posture="none", acc=fall())
-r.play(8, posture="none", imu=False)
-ok(r.starts == ["motion sensor"] and outcomes.get(1, (None,))[0] == db.CONFIRMED, f"the phone goes silent right after the impact: still alarms ({r.starts}, {outcomes.get(1)})")
+r.play(12, posture="none", imu=False)
+ok(not r.starts, f"the motion sensor goes silent right after a jolt: no readings is not a fall ({r.starts})")
 
 r = Room()
 r.play(6, posture="none", acc=lambda t: np.zeros(3))
-r.play(4, posture="none", acc=lambda t: np.array([25.0, 0, 0]) if 0.5 <= t < 0.53 else np.zeros(3))
+r.play(STAY, posture="none", acc=lambda t: np.array([25.0, 0, 0]) if 0.5 <= t < 0.53 else np.zeros(3))
 ok(r.starts == ["motion sensor"], f"no gravity in the readings: a hard hit and then stillness out of view still counts ({r.starts})")
+r = Room()
+r.play(6, posture="none", acc=lambda t: np.zeros(3))
+r.play(STAY, posture="none", acc=lambda t: np.array([25.0, 0, 0]) if 0.5 <= t < 0.53 else np.array([3.0, 2.0, 1.0]) * np.sin(2 * np.pi * 1.5 * t))
+ok(not r.starts, f"no gravity in the readings: a hard hit and then moving about out of view is not a fall ({r.starts})")
 
 r = Room().warm_up()
 r.play(4, posture=lambda t: "upright" if t < 0.7 else "lying", acc=fall())

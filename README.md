@@ -57,18 +57,18 @@ wrong codes in 10 minutes (shared with invite codes). A new hub prints its code 
   or to its invite page if someone in the family already set it up. Each kit is signed up once, on its own hub.
 
 **Families with their own kit, inside a care centre's Kinemera** (`edge/homes.py`). On a care centre's hub the admin
-opens People > **Families with their own kit** > **Add a home kit**: the kit gets an ID and a setup code (its label),
+opens Users > **Families with their own kit** > **Add a home kit**: the kit gets an ID and a setup code (its label),
 with a QR code, a link and a WhatsApp message to send the family. The family opens the link (or types the code at
 Sign up > I have my own Kinemera kit) and signs up as that home's **main account**, on the same address as everyone
 else. From then on the home is theirs: its own person, room, emergency details, beds and sofas, wellbeing checks,
 events, replays and family, who they invite themselves, and everyone in it is alerted at once with no care team.
 The admin sees each home and its accounts (and can turn one off or reset its password), never what happens there;
-the home never sees the centre's people, events or replays. Every event, notice, activity minute, invite, account
+the home never sees the centre's users, events or replays. Every event, notice, activity minute, invite, account
 and activity-log line is stored with its place (`home_id`, NULL for the centre).
 
 This hub has one set of sensors, so they watch one place at a time: **Devices > Kinemera hub > The sensors are
 watching** (admin). The place they watch is live; every other place shows **Not connected** ("Your Kinemera hub
-isn't sending anything yet"), and its alerts, test alerts and replays only reach that place's people. The sensors
+isn't sending anything yet"), and its alerts, test alerts and replays only reach that place's users. The sensors
 can't be moved during an alert. An unused kit can be removed; a signed-up one is turned off account by account.
 
 `python -m dashboard.app --site NAME` still runs a completely separate installation (own folder, own port), and
@@ -80,7 +80,7 @@ the setup card, put up the thermal sensor, check what it sees (head to feet in v
 gentle shake), mark the bed and sofa, the emergency details, invite the family (or the caregivers, and choose when
 every caregiver is alerted), then a test alert answered with "I'm on it". Steps can be skipped and finished later;
 what's left waits on Home as a short list, and the setup is back any time from the account menu (Guided setup) or
-Help. Steps done another way (an address typed in Settings, an invite sent from People) tick themselves off. Each step
+Help. Steps done another way (an address typed in Settings, an invite sent from Users) tick themselves off. Each step
 links to the whole video, which is in Help with every step's clip.
 
 **The heat view at home.** At home the family are the ones who go and check, so everyone in a home sees the live heat
@@ -88,7 +88,7 @@ view on Home (the `heat_view` permission). In a care centre it's the admin's and
 `GET /api/guide/setup`, `/api/guide/check/<step>`. Ember, the guide, also points out the most important thing on each
 page the first time it's opened (Settings > Your details > Tips from Ember), never while an alert is open.
 
-**People join with an invite**, not a password typed in for them. Tap **Invite** (People page, or Care log for caregivers):
+**Users join with an invite**, not a password typed in for them. Tap **Invite** (Users page, or Care log for caregivers):
 you get a QR code, a link and a short code like `HXZG-JN6K` to send by WhatsApp. The person opens it on their phone, sees
 who invited them and who they'll be helping look after, and picks their own username and password.
 
@@ -106,7 +106,7 @@ link that works once, for 30 minutes (only a hash of it is stored, in the `reset
 whether or not the account exists. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (and `MAIL_FROM`) to
 send real email, e.g. Gmail with an app password. Without them nothing leaves the hub: the email is saved in
 `data/outbox/` and its link printed in the terminal Kinemera runs in. No email on the account? The admin, or the
-home's main account, resets it from People (a temporary password). A device can ask for 10 reset links in 10 minutes,
+home's main account, resets it from Users (a temporary password). A device can ask for 10 reset links in 10 minutes,
 counted apart from wrong codes, so asking never blocks joining with an invite.
 
 **Pick, don't type** (`dashboard/static/picks.js`). Fields with a few usual answers are one tap: the relationship
@@ -129,7 +129,7 @@ Permissions are decided in one place, `CAPS` in `edge/users.py`. Every route say
 | Care log | | check-ins, notes, answers requests | reads, **asks for a check-in** | | |
 | Incidents | review, export | review, add notes | review | review | review, export |
 | On duty switch | | yes | | | |
-| People, invites | yes (any role) | invites family | | | yes (family) |
+| Users, invites | yes (any role) | invites family | | | yes (family) |
 | Room and alert settings, beds and sofas, devices, test alert | yes | yes | | | yes |
 | Who gets alerted, emergency details | yes | | | | yes |
 | Activity log | yes | | | | |
@@ -142,7 +142,7 @@ single-use and expire, accounts made for someone get a temporary password that m
 an account off signs it out at once (a screen left open loses its live connection too), changing a password signs out
 other devices, "Keep me signed in" is off unless ticked,
 and every request that changes something is checked against cross-site requests. There's always at least one account
-that can manage people. Forgot a password? `python -m edge.users reset <username>` prints a temporary one.
+that can manage users. Forgot a password? `python -m edge.users reset <username>` prints a temporary one.
 
 **Phones on the same Wi-Fi** (family, caregivers): start with `set DASHBOARD_HOST=0.0.0.0`
 (Windows) before `python -m dashboard.app`; it prints the link to open on the phone.
@@ -158,7 +158,7 @@ that can manage people. Forgot a password? `python -m edge.users reset <username
 - **Devices**: what each sensor is sending, with fixes when something is wrong; the hub's kit ID; and **Beds and sofas**:
   drag across the heat view to mark where they lie down to rest (see How detection works)
 - **Care log**: check-ins, notes, family check-in requests, alerts and wellbeing alerts on one timeline
-- **People** (admin, or the main account at home): invites, roles, reset passwords, turn accounts off; activity log
+- **Users** (admin, or the main account at home): invites, roles, reset passwords, turn accounts off; activity log
   (admin), which also notes when monitoring was down for more than a minute, and when it came back
 - **Settings**: room, person's name, the countdown before the alarm, sensitivity, **Wellbeing checks**, who gets alerted, **In an emergency**
   (emergency number, where to send help, health information, their doctor), test alert; for everyone: this device's

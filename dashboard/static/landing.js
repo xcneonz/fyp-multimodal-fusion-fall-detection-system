@@ -13,7 +13,7 @@
   const runScroll = () => { ticking = false; onScroll.forEach((f) => f()); };
   addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(runScroll); } }, { passive: true });
   addEventListener("resize", () => requestAnimationFrame(runScroll));
-  const progress = (el, start = 1, end = 0) => {          // 0 when el's top is at start*vh, 1 when it reaches end*vh
+  const progress = (el, start = 1, end = 0) => {
     const r = el.getBoundingClientRect(), vh = innerHeight;
     return clamp((start * vh - r.top) / ((start - end) * vh));
   };
@@ -47,11 +47,10 @@
     const r = roomCv.getBoundingClientRect();
     sdpr = Math.min(2, devicePixelRatio || 1);
     SW = roomCv.width = Math.max(1, Math.round(r.width * sdpr)); SH = roomCv.height = Math.max(1, Math.round(r.height * sdpr));
-    if (r.width < r.height) {                                // a phone: the whole room as a band under the words, so she stays in view
+    if (r.width < r.height) {
       const s0 = SW / 34; hero0 = { s: s0, ox: SW / 2 - 24 * s0, oy: SH - HeatRoom.WH * s0 - 8 * sdpr, mid: (SH - HeatRoom.WH * s0) / 2 };
     } else {
       const s0 = Math.max(SW / HeatRoom.WW, SH / HeatRoom.WH), focus = r.width > 900 ? .64 : .5;
-      // her feet stay clear of the bottom edge, and she walks only in the open part of the room, never behind the words
       const oy = clamp(SH - 64 * sdpr - HeatRoom.FLOOR * s0, SH - HeatRoom.WH * s0, 0);
       hero0 = { s: s0, ox: clamp(SW * focus - 24 * s0, SW - HeatRoom.WW * s0, 0), oy };
       const right = Math.max(...[...heroCopy.querySelectorAll(".ln > span, .lede, .actions > *")].map((e) => e.getBoundingClientRect().right));
@@ -65,22 +64,22 @@
   }
   const progressG = () => { const r = track.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); };
 
-  function minute(s) {                                        // the first minute, as a share of its part of the scroll
+  function minute(s) {
     const alarm = smooth(.38, .41, s) * (1 - smooth(.6, .64, s)), done = s >= .6;
     const p = s < .14 ? HeatRoom.pose(lerp(29, FALL_AT, s / .14), Math.abs(lerp(29, FALL_AT, s / .14) - 14) * 1.9, clamp(s / .02 + .4)) :
               s < .2 ? HeatRoom.falling(FALL_AT, (s - .14) / .06) : HeatRoom.lying(FALL_AT);
     const left = Math.max(1, Math.ceil(3 * (1 - (s - .22) / .16)));
     const chip = s < .14 ? ["Walking", "calm"] : s < .22 ? ["Possible fall", "watch"] : s < .38 ? [`Checking. Alarm in ${left} s`, "watch"] : !done ? ["Fall detected", "crit"] : ["Being handled", "ok"];
     const step = s < .22 ? 0 : s < .38 ? 1 : !done ? 2 : s < .74 ? 3 : 4;
-    const BEATS = [.14, .22, .38, .6, .74], k = BEATS.findIndex((b) => s < b), j = k < 0 ? BEATS.length - 1 : k - 1;   // the moment we're in, for the sideways strip
-    const pos = j < 1 ? 0 : j - 1 + smooth(0, 1, Math.min(1, (s - BEATS[j]) / .05));   // each moment slides in just as it happens, then holds
+    const BEATS = [.14, .22, .38, .6, .74], k = BEATS.findIndex((b) => s < b), j = k < 0 ? BEATS.length - 1 : k - 1;
+    const pos = j < 1 ? 0 : j - 1 + smooth(0, 1, Math.min(1, (s - BEATS[j]) / .05));
     const phone = done ? ["Being handled", s < .74 ? "Aina is on her way" : "Sarah has been told", "#7FD1A8"] : s >= .38 ? ["Fall detected", "Aina has been alerted", "#FF5B4F"] : s >= .14 ? ["Checking", "Did she get up?", "#FFC24B"] : ["All clear", "Mdm Tan is walking", "#7FD1A8"];
     return { p, alarm, done, chip, step, pos, phone, ring: { x0: FALL_AT - 1.2, y0: HeatRoom.FLOOR - 3.4, x1: FALL_AT + 12, y1: HeatRoom.FLOOR + .55, p: clamp((s - .22) / .16), a: smooth(.2, .23, s) * (1 - smooth(.62, .68, s)), color: s >= .38 ? "#FF5B4F" : "#FFC24B" } };
   }
 
   function drawStage(now) {
     const G = progressG(), s2 = clamp((G - .41) / .59), m = minute(s2);
-    const heroCam = hero0.mid == null ? hero0 : { ...hero0, oy: lerp(hero0.oy, hero0.mid, smooth(.12, .22, G)) };   // on a phone the room rises once the words have gone
+    const heroCam = hero0.mid == null ? hero0 : { ...hero0, oy: lerp(hero0.oy, hero0.mid, smooth(.12, .22, G)) };
     const k = ease(smooth(.29, .4, G)), s1 = frameR.w / VIEW.w, sh = heroCam.s;
     const sc = sh * (s1 / sh) ** k;
     const cx = lerp(heroCam.ox + 24 * sh, frameR.x - VIEW.x * s1 + 24 * s1, k), cy = lerp(heroCam.oy + 14 * sh, frameR.y - VIEW.y * s1 + 14 * s1, k);
@@ -111,7 +110,7 @@
     put(notify, "nshow", s2 >= .48, (el, v) => el.classList.toggle("show", v));
     put($("nt-yes"), "press", s2 >= .55 && !m.done, (el, v) => el.classList.toggle("pressed", v));
     put($("wg-word"), "wg", m.phone[0], text); put($("wg-detail"), "wgd", m.phone[1], text); put($("widget"), "wgc", m.phone[2], (el, v) => el.style.setProperty("--wc", v));
-    const wp = clamp((s2 - .4) / .08);                         // the alert leaving the room for Aina's phone
+    const wp = clamp((s2 - .4) / .08);
     if (wp > 0 && s2 < .9) {
       const sr = stage.getBoundingClientRect(), nr = notify.getBoundingClientRect();
       const ax = info.centre[0] / sdpr, ay = info.centre[1] / sdpr;
@@ -123,20 +122,23 @@
       wire.dataset.state = m.done ? "ok" : "crit"; wire.classList.toggle("moving", wp < 1);
     }
     wire.classList.toggle("on", wp > 0 && s2 < .9);
-    if (lastS < IMPACT && s2 >= IMPACT && !stage.classList.contains("jolt")) {   // the one loud moment: she hits the floor
+    if (lastS < IMPACT && s2 >= IMPACT && !stage.classList.contains("jolt")) {
       stage.classList.add("jolt"); setTimeout(() => stage.classList.remove("jolt"), 460);
     }
     lastS = s2;
-    heroCopy.inert = G > .17; minuteCopy.inert = G < .38;     // nothing faded out can take keyboard focus
-    if (torch) HeatCursor.refresh();                          // read the pixel under the cursor from this frame, not the last
-    vars({ mpos: m.pos, cue: 1 - smooth(.005, .03, G), copy: smooth(.12, .18, G), line: smooth(.15, .19, G) * (1 - smooth(.23, .26, G)), tag: 1 - smooth(.19, .24, G),
-           finder: finderK * (1 - smooth(.29, .33, G)), minute: smooth(.33, .41, G), frame: smooth(.37, .41, G), phone: smooth(.33, .4, s2), alarm: m.alarm });
+    heroCopy.inert = G > .17; minuteCopy.inert = G < .38;
+    if (torch) HeatCursor.refresh();
+    const copyK = smooth(.12, .18, G), minuteK = smooth(.33, .41, G);
+    vars({ mpos: m.pos, cue: 1 - smooth(.005, .03, G), copy: copyK, line: smooth(.15, .19, G) * (1 - smooth(.23, .26, G)), tag: 1 - smooth(.19, .24, G),
+           finder: finderK * (1 - smooth(.29, .33, G)), minute: minuteK, frame: smooth(.37, .41, G), phone: smooth(.33, .4, s2), alarm: m.alarm });
+    put(stage, "heroOff", copyK > .5, (el, v) => el.classList.toggle("hero-off", v));
+    put(stage, "minuteOn", minuteK > .5, (el, v) => el.classList.toggle("minute-on", v));
   }
   function stageLoop(now) {
     if (staged && sVisible && (dirty || now - lastDraw > 66)) { dirty = false; lastDraw = now; drawStage(now); }
     requestAnimationFrame(stageLoop);
   }
-  function stillFrames() {                                    // no scroll scene: every stage shows its key moment
+  function stillFrames() {
     HeatRoom.render(rctx, SW, SH, { cam: hero0, dpr: sdpr, clock: Date.now(), wave: 30, lines: 1, bloom: .6, show: 1, pose: HeatRoom.ambient(2.2).pose });
     let fc = frameView.querySelector("canvas");
     if (!fc) { fc = document.createElement("canvas"); fc.setAttribute("aria-hidden", "true"); frameView.prepend(fc); }
@@ -148,7 +150,7 @@
     $("wg-word").textContent = "Fall detected"; $("wg-detail").textContent = "Aina has been alerted"; $("widget").style.setProperty("--wc", "#FF5B4F");
     tag.hidden = finderLabel.hidden = wire.hidden = true;
   }
-  const grain = document.createElement("canvas"), gc = grain.getContext("2d"), gd = gc.createImageData(128, 128);   // a fine grain over the scene
+  const grain = document.createElement("canvas"), gc = grain.getContext("2d"), gd = gc.createImageData(128, 128);
   grain.width = grain.height = 128;
   for (let i = 0; i < gd.data.length; i += 4) { const v = Math.random() * 255; gd.data[i] = gd.data[i + 1] = gd.data[i + 2] = v; gd.data[i + 3] = 255; }
   gc.putImageData(gd, 0, 0); stage.style.setProperty("--grain", `url(${grain.toDataURL()})`);
@@ -243,7 +245,7 @@
     const i = momentIndex(T);
     if (i !== shown) { shown = i; list.querySelectorAll("li").forEach((li) => li.setAttribute("aria-current", +li.dataset.i === i)); placeText(); setTimeout(placeText, 420); }
   }
-  function placeText() {                                      // split screen: the scene stays put, the words scroll past it
+  function placeText() {
     if (!pinned) { list.style.transform = ""; return; }
     const li = list.children[Math.max(0, shown)], side = list.parentElement;
     if (li) list.style.transform = `translateY(${Math.round(side.clientHeight * .32 - li.offsetTop - 30)}px)`;
@@ -252,7 +254,7 @@
   const storyRun = () => story.offsetHeight - innerHeight + 92 + 32;
   function fromScroll() {
     if (!pinned) return;
-    const y = scrollY - storyTop(), rew = y < 0 && y > -innerHeight;    // the fall above is saved: it rewinds as it slides in, then plays
+    const y = scrollY - storyTop(), rew = y < 0 && y > -innerHeight;
     const t = y >= 0 ? clamp(y / storyRun()) * (LEN - .05) : (LEN - .05) * (1 - ease(clamp(1 + y / innerHeight)));
     $("replay").classList.toggle("rewinding", rew && t > .2);
     if (Math.abs(t - T) > .01) { T = t; render(); }
@@ -302,7 +304,7 @@
   }
   gal.addEventListener("scroll", () => requestAnimationFrame(galState), { passive: true });
   galState();
-  onScroll.push(() => {                                       // the alert travels on through the product, card by card
+  onScroll.push(() => {
     const p = still ? 1 : progress($("features"), .7, .05);
     $("gal-wire").style.transform = `scaleX(${p.toFixed(3)})`;
     cards.forEach((c, i) => c.classList.toggle("lit", p * (cards.length + .5) > i + .5));
@@ -336,7 +338,7 @@
     fill.style.setProperty("--bc", look[2]);
     fill.style.setProperty("--w", phase === "count" ? `${(left / 3) * 100}%` : "100%");
   }
-  addEventListener("resize", () => { lastPhase = ""; });                 // redraw the screen at its new size
+  addEventListener("resize", () => { lastPhase = ""; });
   if (still) countFrame("up", 0);
   else {
     const t0 = performance.now();
@@ -352,7 +354,7 @@
 
   document.querySelectorAll(".chain").forEach((ol) => ol.querySelectorAll("li:not(.chain-head)").forEach((li, k) => li.style.setProperty("--row", k)));
   const modes = document.querySelector(".modes");
-  onScroll.push(() => {                                       // the scroll plays the minutes after a fall is confirmed
+  onScroll.push(() => {
     const t = still ? 1 : progress(modes, .8, .25);
     modes.style.setProperty("--t", t.toFixed(3));
     modes.querySelectorAll(".chain").forEach((c) => c.classList.toggle("in", t > .06));
@@ -361,7 +363,7 @@
   const small = matchMedia("(max-width: 600px)"), fig = $("numbers-fig"), storePin = $("store-pin"), numCv = $("num-canvas"), numGrid = $("numbers");
   const SHE = HeatRoom.pose(24), she = HeatRoom.frame(SHE);
   let crop = null, cells = [], dissolved = false;
-  function cropNumbers() {                                    // the readings round her: what the sensor actually stores
+  function cropNumbers() {
     const cw = small.matches ? 8 : 16, ch = 12, x0 = 24 - cw / 2, y0 = 14;
     crop = { cw, ch, x0, y0 };
     numGrid.style.setProperty("--cols", cw);
@@ -373,32 +375,32 @@
     numGrid.innerHTML = html.join(""); cells = [...numGrid.children];
     dissolve();
   }
-  function dissolve() {                                       // a camera's view, then heat, then numbers, then the one note that is kept
+  function dissolve() {
     const pr = storePin.getBoundingClientRect();
-    if (dissolved && (pr.bottom < -200 || pr.top > innerHeight + 200)) return;   // off screen: nothing to draw
+    if (dissolved && (pr.bottom < -200 || pr.top > innerHeight + 200)) return;
     dissolved = true;
     const pinned = storePin.offsetHeight > innerHeight * 1.5, r = numGrid.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    const p = still ? 1 : pinned ? clamp((64 - pr.top) / Math.max(1, pr.height - innerHeight + 64)) : progress(fig, .9, .1);   // pinned: the figure holds still while it changes
+    const p = still ? 1 : pinned ? clamp((64 - pr.top) / Math.max(1, pr.height - innerHeight + 64)) : progress(fig, .9, .1);
     const heat = smooth(.04, .34, p), toNumbers = smooth(.4, .5, p), quiet = smooth(.5, .58, p), fold = pinned ? smooth(.6, .8, p) : 0, note = pinned ? smooth(.66, .84, p) : smooth(.72, .86, p);
     fig.style.setProperty("--n-canvas", (1 - toNumbers).toFixed(3)); fig.style.setProperty("--n-num", toNumbers.toFixed(3));
     fig.style.setProperty("--n-quiet", quiet.toFixed(3)); fig.style.setProperty("--n-note", note.toFixed(3)); fig.style.setProperty("--n-fold", (still ? 0 : fold).toFixed(3));
-    fig.style.setProperty("--n-lift", `${Math.round(-fold * (fig.querySelector(".num-stage").offsetHeight * .62 + 40))}px`);   // the note rises into the space the readings leave
+    fig.style.setProperty("--n-lift", `${Math.round(-fold * (fig.querySelector(".num-stage").offsetHeight * .62 + 40))}px`);
     if (still || toNumbers >= 1 || !r.width) return;
     const W = numCv.width = Math.round(r.width * dpr), H = numCv.height = Math.round(r.height * dpr), s = W / crop.cw, sy = H / crop.ch;
     HeatRoom.render(numCv.getContext("2d"), W, H, { cam: { s, sy, ox: -crop.x0 * s, oy: -crop.y0 * sy }, dpr, pose: SHE, lines: 1 - heat * .9, linePerson: true,
-      wave: -1e9, wipe: crop.x0 - 3 + heat * (crop.cw + 6), bloom: heat, show: 0 });   // a camera's view, wiped away sideways by heat
+      wave: -1e9, wipe: crop.x0 - 3 + heat * (crop.cw + 6), bloom: heat, show: 0 });
   }
   cropNumbers(); small.addEventListener("change", cropNumbers);
   onScroll.push(dissolve);
 
 
   const kit = $("kit3d"), parts = [...kit.querySelectorAll(".k3-part")], links = [...$("k3-links").children], tags = [...kit.querySelectorAll(".k3-tag")];
-  const KIT = {                                               // where each part ends up, and where it floats when the kit is apart: x, y, z, rotateX, rotateY
+  const KIT = {
     sensor: { at: [-250, -96, 0, 0, 0], apart: [-420, -50, -140, -24, 38] },
     hub: { at: [0, 92, 0, 0, 0], apart: [10, 190, 120, 30, -26] },
     worn: { at: [262, -10, 20, -10, 12], apart: [440, 20, 180, 20, -60] },
   };
-  const cuboid = (w, h, d, cls = "") => {                     // six lit faces: a simple box, drawn in CSS 3D
+  const cuboid = (w, h, d, cls = "") => {
     const faces = [["front", w, h, `translateZ(${d / 2}px)`], ["back", w, h, `rotateY(180deg) translateZ(${d / 2}px)`], ["right", d, h, `rotateY(90deg) translateZ(${w / 2}px)`],
                    ["left", d, h, `rotateY(-90deg) translateZ(${w / 2}px)`], ["top", w, d, `rotateX(90deg) translateZ(${h / 2}px)`], ["bottom", w, d, `rotateX(-90deg) translateZ(${h / 2}px)`]];
     return faces.map(([n, fw, fh, tf]) => `<i class="k3-f k3-${n} ${cls}" style="width:${fw}px;height:${fh}px;margin:${-fh / 2}px 0 0 ${-fw / 2}px;transform:${tf}"></i>`).join("");
@@ -407,7 +409,6 @@
   const part = (name) => kit.querySelector(`.k3-part[data-part=${name}]`);
   part("sensor").innerHTML = cuboid(116, 88, 40) + mark("out", 0, 0, -20);
   part("hub").innerHTML = '<i class="k3-shadow"></i>' + cuboid(220, 42, 148) + mark("inL", -78, 0, -74) + mark("inR", 78, 0, -74);
-  // the motion sensor: a small pod with a belt clip on its back, worn at the waist
   part("worn").innerHTML = `<div class="k3-pod">${cuboid(54, 74, 20)}</div>` +
     `<div class="k3-pod k3-clip" style="transform:translate3d(0,4px,-17px)">${cuboid(38, 60, 4)}</div>` +
     `<div class="k3-pod k3-clip" style="transform:translate3d(0,-28px,-12px)">${cuboid(38, 8, 10)}</div>`;
@@ -417,24 +418,23 @@
   function assemble() {
     const f = still ? 1 : ease(progress(kit, .95, .45)), kr = kit.getBoundingClientRect();
     if (kr.bottom < 0 || kr.top > innerHeight) return;
-    kit.style.setProperty("--zoom", (.8 + .22 * f).toFixed(3));   // the scroll moves in towards the kit as it comes together
+    kit.style.setProperty("--zoom", (.8 + .22 * f).toFixed(3));
     parts.forEach((el) => {
       const { at, apart } = KIT[el.dataset.part], v = at.map((a, i) => lerp(apart[i], a, f));
       el.style.transform = `translate3d(${v[0]}px, ${v[1]}px, ${v[2]}px) rotateX(${v[3]}deg) rotateY(${v[4]}deg)`;
     });
     const pt = (name, p) => { const b = part(name).querySelector(`[data-pt=${p}]`).getBoundingClientRect(); return [b.left - kr.left, b.top - kr.top]; };
-    const bounds = (name) => {                                // what the part covers on screen, from its faces
+    const bounds = (name) => {
       let l = 1e9, t = 1e9, r = -1e9, b = -1e9;
       part(name).querySelectorAll(".k3-f").forEach((fc) => { const q = fc.getBoundingClientRect(); l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); });
       return { l: l - kr.left, t: t - kr.top, r: r - kr.left, b: b - kr.top };
     };
-    // the links leave from behind the sensor and from the motion sensor's edge, and meet the back of the hub, so they never cross over anything (they're drawn underneath the kit)
     const bw = bounds("worn"), [s, iL, iR, w] = [pt("sensor", "out"), pt("hub", "inL"), pt("hub", "inR"), [bw.l + 2, lerp(bw.t, bw.b, .62)]];
     links[0].setAttribute("d", `M${s[0]},${s[1]} C${s[0]},${lerp(s[1], iL[1], .8)} ${iL[0] - 70},${iL[1]} ${iL[0]},${iL[1]}`);
     links[1].setAttribute("d", `M${w[0]},${w[1]} C${w[0]},${lerp(w[1], iR[1], .8)} ${iR[0] + 70},${iR[1]} ${iR[0]},${iR[1]}`);
     kit.classList.toggle("joined", f > .92); kit.style.setProperty("--f", f.toFixed(3));
     tags.forEach((t) => {
-      const b = bounds(t.dataset.for), side = kr.width >= 640 ? t.dataset.side : t.dataset.side === "left" ? "above" : "below";   // no room beside the parts on a phone
+      const b = bounds(t.dataset.for), side = kr.width >= 640 ? t.dataset.side : t.dataset.side === "left" ? "above" : "below";
       const x = side === "left" ? b.l - 28 : side === "right" ? b.r + 28 : (b.l + b.r) / 2, y = side === "below" ? b.b + 14 : side === "above" ? b.t - 12 : (b.t + b.b) / 2;
       if (t.dataset.at !== side) t.dataset.at = side;
       t.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
@@ -443,7 +443,6 @@
   onScroll.push(assemble);
   addEventListener("resize", assemble);
 
-  // Who gets the alarm: start close on the room, then pull back ring by ring to everyone who hears about it
   const reach = $("reach"), zoomG = $("reach-zoom"), say = $("reach-say"), NS = "http://www.w3.org/2000/svg";
   const RINGS = { centre: [125, 205, 290, 372], home: [125, 215] };
   const PEOPLE = {
@@ -463,14 +462,14 @@
     const rings = RINGS[reachMode];
     rings.forEach((r, k) => el("circle", { cx: 500, cy: 300, r, class: "r-ring", "data-k": k + 1 }, zoomG));
     const spot = (k, deg) => [500 + rings[k - 1] * Math.cos(deg * Math.PI / 180), 300 + rings[k - 1] * Math.sin(deg * Math.PI / 180)];
-    const hub = spot(1, PEOPLE[reachMode][0][1]), linesG = el("g", {}, zoomG);   // every line sits under the people and the hub
+    const hub = spot(1, PEOPLE[reachMode][0][1]), linesG = el("g", {}, zoomG);
     PEOPLE[reachMode].forEach(([k, deg, ini, name, role]) => {
-      const a = deg * Math.PI / 180, [x, y] = spot(k, deg), [x1, y1] = k === 1 ? [500, 300] : hub;   // the room tells the hub, the hub calls everyone else
+      const a = deg * Math.PI / 180, [x, y] = spot(k, deg), [x1, y1] = k === 1 ? [500, 300] : hub;
       el("line", { x1, y1, x2: x, y2: y, class: "r-link", "data-k": k, pathLength: 1 }, linesG);
       const g = el("g", { class: `r-node${ini === "hub" ? " r-hub" : ""}`, "data-k": k, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` }, zoomG);
       if (ini === "hub") { el("rect", { x: -26, y: -15, width: 52, height: 30, rx: 9 }, g); el("circle", { cx: -13, cy: 0, r: 4, class: "r-led" }, g); el("text", { x: 0, y: -26, class: "r-name", "text-anchor": "middle" }, g).textContent = "Kinemera hub"; return; }
       el("circle", { r: 21 }, g); el("text", { y: 6, class: "r-ini" }, g).textContent = ini;
-      const below = Math.abs(Math.cos(a)) > .9, left = Math.cos(a) < -.2;   // near the sides, the name goes underneath so it never runs off the edge
+      const below = Math.abs(Math.cos(a)) > .9, left = Math.cos(a) < -.2;
       const at = below ? { x: 0, anchor: "middle", y1: 50, y2: 68 } : { x: left ? -32 : 32, anchor: left ? "end" : "start", y1: -2, y2: 17 };
       el("text", { x: at.x, y: at.y1, class: "r-name", "text-anchor": at.anchor }, g).textContent = name;
       if (role) el("text", { x: at.x, y: at.y2, class: "r-role", "text-anchor": at.anchor }, g).textContent = role;
@@ -488,15 +487,15 @@
     const n = RINGS[reachMode].length;
     let p = still ? 1 : clamp((-r.top + innerHeight * .15) / Math.max(1, r.height - innerHeight * .85));
     if (replayFrom) p *= clamp((performance.now() - replayFrom) / 2600);
-    const z = 1 + 2.6 * (1 - ease(clamp(p / .85)));                // pull back from the room
+    const z = 1 + 2.6 * (1 - ease(clamp(p / .85)));
     zoomG.setAttribute("transform", `translate(500 300) scale(${z.toFixed(3)}) translate(-500 -300)`);
     const stage = Math.min(n, Math.floor(p * (n + .6) + .15));
-    if (say.dataset.at !== `${reachMode}${stage}`) {            // only touch the rings and people when the stage changes, not every frame
+    if (say.dataset.at !== `${reachMode}${stage}`) {
       say.dataset.at = `${reachMode}${stage}`; say.textContent = SAYS[reachMode][stage];
       zoomG.querySelectorAll("[data-k]").forEach((e) => e.classList.toggle("on", +e.dataset.k <= stage));
     }
   }
-  document.querySelectorAll(".reach-switch button").forEach((b) => b.addEventListener("click", () => {   // the switch plays it again for the other place
+  document.querySelectorAll(".reach-switch button").forEach((b) => b.addEventListener("click", () => {
     reachMode = b.dataset.mode;
     document.querySelectorAll(".reach-switch button").forEach((x) => x.setAttribute("aria-checked", x === b));
     replayFrom = still ? 0 : performance.now();
@@ -507,7 +506,6 @@
   buildReach();
   onScroll.push(() => drawReach());
 
-  // Setting it up: the video and the nine step clips load only when the section is close, never with the page
   const sv = $("sv-video"), track2 = $("st-track"), cardsS = [...track2.children], dotsS = $("st-dots"), ember = $("ember"), emberImg = ember.querySelector("img");
   const EMBER = (mood) => emberImg.dataset.src.replace(/ember-\w+(-\w+)?\.svg$/, `ember-${mood}.svg`);
   dotsS.innerHTML = cardsS.map((_, i) => `<button type="button" aria-label="Step ${i + 1}"></button>`).join("");
@@ -522,7 +520,7 @@
     stepAt = -1; showStep(stepNow());
   }
   new IntersectionObserver((e) => { setupVisible = e[0].isIntersecting; playStep(); }, { threshold: .2 }).observe($("stepper"));
-  function playStep() {                                         // only the step in front of them plays, looping and muted
+  function playStep() {
     cardsS.forEach((c, i) => {
       const v = c.querySelector("video");
       if (i === stepAt && setupNear && setupVisible && !still) { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); }
@@ -535,7 +533,7 @@
     [...dotsS.children].forEach((d, k) => d.setAttribute("aria-current", k === i));
     cardsS.forEach((c, k) => c.classList.toggle("on", k === i));
     $("st-prev").disabled = i === 0; $("st-next").disabled = i === cardsS.length - 1;
-    if (setupNear) {                                            // Ember watches each step, and hops when the last one is done
+    if (setupNear) {
       const last = i === cardsS.length - 1;
       emberImg.src = EMBER(last ? "happy" : i % 2 ? "look-right" : "open");
       ember.classList.remove("hop"); if (last && !still) { void ember.offsetWidth; ember.classList.add("hop"); }
@@ -544,19 +542,18 @@
   }
   const stepWidth = () => cardsS[1].offsetLeft - cardsS[0].offsetLeft;
   const goStep = (i) => track2.scrollTo({ left: Math.max(0, Math.min(cardsS.length - 1, i)) * stepWidth(), behavior: still ? "auto" : "smooth" });
-  const stepNow = () => track2.scrollLeft >= track2.scrollWidth - track2.clientWidth - 4 ? cardsS.length - 1 : Math.round(track2.scrollLeft / stepWidth());   // the end of the row is the last step
+  const stepNow = () => track2.scrollLeft >= track2.scrollWidth - track2.clientWidth - 4 ? cardsS.length - 1 : Math.round(track2.scrollLeft / stepWidth());
   track2.addEventListener("scroll", () => requestAnimationFrame(() => showStep(stepNow())), { passive: true });
   $("st-prev").addEventListener("click", () => goStep(stepAt - 1));
   $("st-next").addEventListener("click", () => goStep(stepAt + 1));
   dotsS.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) goStep([...dotsS.children].indexOf(b)); });
   track2.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); goStep(stepAt + (e.key === "ArrowRight" ? 1 : -1)); } });
   showStep(0, true);
-  if (!still) setInterval(() => {                               // a blink now and then, while it watches
+  if (!still) setInterval(() => {
     if (!setupVisible || stepAt === cardsS.length - 1 || document.hidden) return;
     const was = emberImg.src; emberImg.src = EMBER("blink"); clearTimeout(blinkT); blinkT = setTimeout(() => { if (emberImg.src.endsWith("ember-blink.svg")) emberImg.src = was; }, 170);
   }, 4200);
 
-  // The way in: a phone screen that opens up into the page, ending on sign up
   const door = $("door");
   onScroll.push(() => { door.style.setProperty("--door", (still ? 1 : ease(progress(door, 1, .55))).toFixed(3)); });
 

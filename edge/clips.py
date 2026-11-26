@@ -1,4 +1,4 @@
-"""Event clips: every possible fall gets a short recording of what the sensors saw, from BEFORE seconds before it started to AFTER seconds after."""
+"""Short recordings of what the sensors saw around each possible fall."""
 import threading
 import time
 from collections import deque
@@ -10,15 +10,15 @@ from preprocessing.windowing import stack_frames
 
 CLIP_DIR = DATA_DIR / "clips"
 BEFORE, AFTER = 10.0, 6.0
-KEEP = BEFORE + AFTER + 5          # seconds of history held in memory
+KEEP = BEFORE + AFTER + 5
 
 
 class ClipKeeper:
     def __init__(self):
         self.lock = threading.Lock()
-        self.thermal = deque()                         # (ts, frame)
-        self.imu = {n: deque() for n in IMU_STREAMS}   # (ts array, values array) per batch
-        self.pending = []                              # (event_id, start time, thermal source)
+        self.thermal = deque()
+        self.imu = {n: deque() for n in IMU_STREAMS}
+        self.pending = []
 
     def add_thermal(self, ts, frame):
         with self.lock:
@@ -92,7 +92,7 @@ def for_browser(event_id):
     if len(z.get("acc_ts", [])):
         mag = np.linalg.norm(z["acc_data"], axis=1)
         dyn = np.abs(mag - np.median(mag))
-        k = max(1, len(dyn) // 400)                    # at most ~400 points is plenty for a chart
+        k = max(1, len(dyn) // 400)
         out["acc_ts"], out["acc_dyn"] = np.round(z["acc_ts"][::k], 3).tolist(), np.round(dyn[::k], 3).tolist()
     return out
 

@@ -1,15 +1,7 @@
-"""
-This hub's label: the kit ID and setup code printed under every Kinemera hub and on the card in the box.
-
-The setup code is how Kinemera knows the person signing up has the kit in their hands. A new hub can only be
-set up with it (signing up for home use, or making a care centre's first admin), so someone who merely
-reaches the hub over the Wi-Fi can't claim it. It's made once, the first time the hub starts, and kept in
-data/kit.json together with where the hub answers, so the other hubs nearby can point people to the right one.
+"""This hub's label: the kit ID and setup code printed under every Kinemera hub and on the card in the box.
 
     python -m edge.kit                  prints the label (kit ID, setup code)
-    python -m edge.kit reset            returns this hub to new, for a new home. Everything it kept is moved
-                                        to data/backups/, nothing is deleted. Stop Kinemera first.
-    add --site home to either for the second installation (see config.py)
+    python -m edge.kit reset            returns this hub to new (moves its data to data/backups/; stop Kinemera first)
 """
 import hmac
 import json
@@ -21,7 +13,7 @@ import urllib.request
 
 from config import DATA_DIR, ROOT
 
-CODE_DIGITS = 8                          # 1234-5678: easy to type on a phone, and nothing like an invite (ABCD-EFGH)
+CODE_DIGITS = 8
 ID_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 
@@ -92,7 +84,7 @@ def find(code):
         live = _answers(info.get("port"), info.get("kit_id"))
         found = {k: info.get(k) for k in ("kit_id", "port", "claimed", "mode")}
         found["answering"] = live is not None
-        found.update(live or {})                 # what the hub says now beats what its label last noted
+        found.update(live or {})
         return found
     return None
 
@@ -113,7 +105,7 @@ def reset(data_dir):
     """Back to a new hub: accounts, events, settings and replays move to data/backups/reset-<time>/."""
     running = RuntimeError("Kinemera is still running on this hub. Stop it first, then run this again.")
     info = label(data_dir)
-    if _answers(info.get("port"), info.get("kit_id")) is not None:    # it answers: it's running (and would break)
+    if _answers(info.get("port"), info.get("kit_id")) is not None:
         raise running
     keep = data_dir / "backups" / time.strftime("reset-%Y%m%d-%H%M%S")
     moving = [p for p in (data_dir / "events.db", data_dir / "secret_key", data_dir / "clips") if p.exists()]
@@ -125,8 +117,8 @@ def reset(data_dir):
         try:
             shutil.move(str(p), str(keep / p.name))
             moved.append(p.name)
-        except OSError as e:                         # something still has a file open
-            for name in moved:                       # put back what already moved, so nothing is half reset
+        except OSError as e:
+            for name in moved:
                 shutil.move(str(keep / name), str(data_dir / name))
             raise running from e
     info.update({"claimed": False, "mode": None})

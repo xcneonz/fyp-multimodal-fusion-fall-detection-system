@@ -1,4 +1,4 @@
-"""Records labelled training trials from inside the dashboard, using the sensor streams that are already running (so there's no second program fighting over the webcam or the phone)."""
+"""Records labelled training trials from the sensor streams the dashboard already has open."""
 import os
 import re
 import shutil
@@ -12,15 +12,15 @@ from edge import thermal_features
 from edge.detector import MOVING_STD
 from preprocessing.windowing import stack_frames, to_model_grid
 
-MAX_SECONDS = 60          # safety stop if someone forgets to press stop
+MAX_SECONDS = 60
 NAME_RE = re.compile(r"^(?P<label>.+)_(?P<trial>\d{3})_(?P<ts>\d+)\.npz$")
-STAND_SEC = 2.0           # "Stand still" before the "Go" cue
-CALM_SEC = 1.0            # phone movement and body position stay calm this long: the action has settled
-MIN_ACTION_SEC = 0.5      # the action ends no sooner than this after "Go"
-FALLBACK_SEC = 2.0        # nothing settled before Stop: the action ends this long before it
-CALM_CELLS = 1.0          # the body stays within one 32x24 cell
+STAND_SEC = 2.0
+CALM_SEC = 1.0
+MIN_ACTION_SEC = 0.5
+FALLBACK_SEC = 2.0
+CALM_CELLS = 1.0
 STEP_SEC = 0.1
-TRACE_HZ = 25             # accelerometer points per second sent back for the check chart
+TRACE_HZ = 25
 END_UPRIGHT = {
     "bend_pick_up": True, "kneel": True, "walking": True, "running": True,
     "stumble_recover": True, "jump": True, "standing": True,
@@ -127,7 +127,7 @@ def _moving(t0, t1, acc_ts, mag, frame_ts, centroids):
 
 
 def find_end(go_at, t_stop, acc_ts, mag, frame_ts, centroids):
-    """(when the action settled, whether it did): the start of the first calm CALM_SEC after movement, else Stop - FALLBACK_SEC."""
+    """(when the action settled, whether it did)."""
     acc_ts, mag = np.asarray(acc_ts, float), np.asarray(mag, float)
     earliest = go_at + MIN_ACTION_SEC
     moved = False
@@ -152,7 +152,7 @@ def save(label, t_start, t_stop, thermal_ts, thermal, imu, thermal_source, go_at
             "thermal_source": np.array(thermal_source)}
     ts = np.array(thermal_ts, dtype=float)
     keep = (ts >= t_start) & (ts <= t_stop)
-    frames = stack_frames(thermal)                 # the sensor's own size: (n, 24, 32), or (n, 62, 80)
+    frames = stack_frames(thermal)
     data["thermal_ts"], data["thermal_data"] = ts[keep], frames[keep] if len(frames) else frames
     summary = {"label": label, "trial": trial, "seconds": round(t_stop - t_start, 1),
                "thermal_frames": int(keep.sum()), "thermal_source": thermal_source, "samples": {}}

@@ -1,14 +1,4 @@
-"""
-The guided setup and Ember's tips, stored in the same SQLite file as everything else.
-
-setup_progress  one row per place (the hub's own place, or a home with its own kit): which setup step they're on,
-                which steps are done and which were skipped, and when the setup was finished. So the setup can be
-                left at any point and picked up again on any phone or computer.
-guide_people    one row per account: whether Ember's tips are on, which tips they've already closed, and when they
-                saw the welcome.
-
-Every word Ember says outside the setup screens is here too (TIPS, WELCOME), so it can be read in one place.
-"""
+"""The guided setup's progress, and Ember's tips and welcome."""
 import json
 import time
 
@@ -16,8 +6,8 @@ from edge.db import _conn, _lock
 
 HOME_STEPS = ("box", "hub", "card", "sensor", "aim", "motion", "zones", "emergency", "family", "test")
 CENTRE_STEPS = ("box", "hub", "card", "sensor", "aim", "motion", "zones", "emergency", "caregivers", "escalation", "test")
-ALWAYS_DONE = ("box", "hub", "card")      # what's in the box (just a look); they're on the hub, and signed up with its card
-FIRST_WEEK = 7 * 86400                    # caregivers and admins get tips for their first week
+ALWAYS_DONE = ("box", "hub", "card")
+FIRST_WEEK = 7 * 86400
 
 
 def init():
@@ -56,7 +46,7 @@ def progress(home, mode):
     skipped = [s for s in (json.loads(r["skipped"]) if r else []) if s in order and s not in done]
     if r and r["at"] in order:
         at = r["at"]
-    elif not r:                           # a new setup starts at the beginning: "Your hub is on" is its first moment
+    elif not r:
         at = order[0]
     else:
         at = next((s for s in order if s not in done and s not in skipped), order[-1])
@@ -84,8 +74,7 @@ def go(home, mode, step):
 
 
 def mark(home, mode, step, skipped=False, move=True):
-    """A step is done (its check passed), or skipped for now. Skipped steps stay on the list on Home.
-    move=False ticks it off without moving them on (it was done somewhere else)."""
+    """Marks a step done or skipped; move=False leaves them on the step they're on."""
     p = progress(home, mode)
     if step not in p["steps"]:
         return None
@@ -107,8 +96,6 @@ def finish(home, mode, done=True):
     return _save(home, mode, progress(home, mode), finished=done)
 
 
-# ---------------------------------------------------------------- tips and the welcome, per person
-
 def _person(user_id):
     with _lock, _conn() as c:
         r = c.execute("SELECT * FROM guide_people WHERE user_id = ?", (user_id,)).fetchone()
@@ -127,7 +114,7 @@ def _put(user_id, **kv):
 
 
 def tips_on(user, now=None):
-    """Families: on unless they turned them off. Caregivers and admins: on for their first week, unless they chose."""
+    """Families: on unless they turned them off."""
     pref = _person(user["id"])["tips"]
     if pref in ("on", "off"):
         return pref == "on"
@@ -162,8 +149,6 @@ def _kind(user, mode):
     return ("home_main" if user.get("is_primary") else "home") if mode == "home" else "family"
 
 
-# The first time someone opens a page, one tip about the most important thing on it. "at" is what it points to.
-# Each page's tip can differ by who's reading: admin, caregiver, family (care centre), home_main, home.
 TIPS = {
     "monitor": {
         "at": "#hero",
@@ -176,10 +161,10 @@ TIPS = {
     "events": {
         "at": "#event-filter",
         "admin": "Every possible fall is kept here, with what happened next and how fast someone came. Tests are kept apart.",
-        "caregiver": "Every possible fall is kept here, with a short heat replay. Add a note to say what you found.",
+        "caregiver": "Every possible fall is kept here, with a short thermal replay. Add a note to say what you found.",
         "family": "Every possible fall is kept here, with what happened next and who checked on them.",
-        "home_main": "Every possible fall is kept here, with a short heat replay. Tests are kept apart, under Tests.",
-        "home": "Every possible fall is kept here, with a short heat replay and who responded.",
+        "home_main": "Every possible fall is kept here, with a short thermal replay. Tests are kept apart, under Tests.",
+        "home": "Every possible fall is kept here, with a short thermal replay and who responded.",
     },
     "care": {
         "at": "#feed-filter",
@@ -192,9 +177,9 @@ TIPS = {
         "caregiver": "Start here when something looks wrong. Each sensor says if it's working, and what to do if it isn't.",
         "home_main": "Start here when something looks wrong. Each sensor says if it's working, and what to do if it isn't.",
     },
-    "people": {
+    "users": {
         "at": "[data-invite]",
-        "admin": "Invite people here. Each person gets a link and makes their own account, with the right role.",
+        "admin": "Invite users here. Each person gets a link and makes their own account, with the right role.",
         "home_main": "Invite the family here. Each person gets a link and makes their own account on their phone.",
     },
     "settings": {
@@ -208,7 +193,6 @@ TIPS = {
 }
 TIPS["settings"]["at_by_kind"] = {"family": "#set-device", "home": "#set-device"}
 
-# A short welcome the first time someone signs in: what they'll see, and what they'll do. Three cards at most.
 WELCOME = {
     "caregiver": [
         ("Go on duty", "Switch it on in your account menu when your shift starts. Falls come to you first while you're on duty."),
@@ -217,7 +201,7 @@ WELCOME = {
     ],
     "admin": [
         ("You run the centre", "Accounts, devices and settings are yours. Caregivers respond to falls, so you're never woken for one."),
-        ("Bring your team in", "Invite caregivers and families from People. Each person makes their own account."),
+        ("Bring your team in", "Invite caregivers and families from Users. Each person makes their own account."),
         ("Check the sensors", "Devices shows whether each sensor is working, and what to do when one isn't."),
     ],
     "family": [
@@ -246,7 +230,7 @@ def tip_for(user, mode, page):
 
 
 def welcome_for(user, mode):
-    """The first-sign-in welcome cards, or None once they've seen it. The main account's welcome is the setup itself."""
+    """The first-sign-in welcome cards, or None once they've seen it."""
     kind = _kind(user, mode)
     if kind == "home_main" or is_welcomed(user["id"]):
         return None

@@ -21,26 +21,23 @@ async function send(url, body) {
     return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
   } finally { clearTimeout(timer); }
 }
-document.querySelectorAll(".field").forEach((f, i) => {           // hints, rules and errors are read out with their field
+document.querySelectorAll(".field").forEach((f, i) => {
   const input = f.querySelector("input"); if (!input) return;
   const ids = [...f.querySelectorAll("small, .rules")].map((el, k) => (el.id = el.id || `d${i}-${k}`));
   if (ids.length) input.setAttribute("aria-describedby", ids.join(" "));
 });
-document.querySelectorAll(".rules").forEach((list) => {
-  const input = list.closest(".field").querySelector("input");
-  const check = () => {
-    const v = input.value;
-    list.querySelector('[data-rule="len"]').dataset.ok = v.length >= 8;
-    list.querySelector('[data-rule="mix"]').dataset.ok = !!v && !/^\d+$/.test(v) && !/^\p{L}+$/u.test(v);
-  };
-  input.addEventListener("input", check); check();
-});
+document.querySelectorAll(".rules").forEach((list) => PasswordCheck.attach(list.closest(".field").querySelector("input"), list));
 function clearErrors(form) {
   form.querySelectorAll("[data-err]").forEach((e) => (e.textContent = ""));
   form.querySelectorAll(".rules.missed").forEach((e) => e.classList.remove("missed"));
   form.querySelectorAll("[aria-invalid]").forEach((e) => e.removeAttribute("aria-invalid"));
   const box = form.querySelector(".form-error"); if (box) box.textContent = "";
 }
+document.addEventListener("input", (e) => {
+  const field = e.target.closest?.(".field"), err = field?.querySelector("[data-err]");
+  if (err) err.textContent = "";
+  if (field) e.target.removeAttribute("aria-invalid");
+});
 function showErrors(form, data, focus) {
   clearErrors(form);
   const box = form.querySelector(".form-error");
@@ -48,9 +45,9 @@ function showErrors(form, data, focus) {
   for (const [k, msg] of Object.entries(data.errors || {})) {
     const el = form.querySelector(`[data-err="${k}"]`);
     if (el) {
-      const field = el.closest(".field"), rules = field?.querySelector(".rules");
-      field?.querySelector("input")?.setAttribute("aria-invalid", "true");
-      if (rules && rules.querySelector('[data-ok="false"]')) rules.classList.add("missed");   // the rule it breaks turns red, instead of saying it twice
+      const field = el.closest(".field"), input = field?.querySelector("input"), rules = field?.querySelector(".rules");
+      input?.setAttribute("aria-invalid", "true");
+      if (rules && input?.name === k && rules.querySelector('[data-ok="false"]')) rules.classList.add("missed");
       else el.textContent = msg;
     }
     else if (box) box.textContent = msg;
@@ -66,7 +63,7 @@ async function submitting(form, fn, focus) {
   let res;
   try { res = await fn(); } catch (err) { res = { ok: false, data: { error: OFFLINE } }; }
   if (!res.ok) { btn.disabled = false; btn.removeAttribute("aria-busy"); btn.textContent = label; showErrors(form, res.data, focus); }
-  if (res.status === 429) { btn.dataset.label = label; holdOff(btn, 600); }    // too many wrong codes: the button waits it out, so it can't look pressable
+  if (res.status === 429) { btn.dataset.label = label; holdOff(btn, 600); }
   return res;
 }
 const values = (form) => Object.fromEntries(new FormData(form));
@@ -88,7 +85,7 @@ document.querySelectorAll("[data-signout]").forEach((b) => b.addEventListener("c
 
 const loginForm = $("login-form");
 const params = new URLSearchParams(location.search);
-const next = /^#\/[\w/-]*$/.test(params.get("next") || "") ? params.get("next") : "";     // back to the page they were on
+const next = /^#\/[\w/-]*$/.test(params.get("next") || "") ? params.get("next") : "";
 if (loginForm && params.has("expired")) $("expired").hidden = false;
 function holdOff(btn, wait) {
   if (btn.dataset.holding) return;
@@ -107,18 +104,18 @@ loginForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = values(loginForm);
   const missing = !f.username.trim() ? { username: "Enter your username." } : !f.password ? { password: "Enter your password." } : null;
-  if (missing) { showErrors(loginForm, { errors: missing }); return; }          // nothing to check yet: say what's missing, by the field
+  if (missing) { showErrors(loginForm, { errors: missing }); return; }
   const res = await submitting(loginForm, () => send("/api/login", { username: f.username, password: f.password, remember: !!f.remember }),
                                loginForm.password);
   if (res.ok) { if (res.data.must_change) location.href = "/login"; else arrive(loginForm, "Signed in", "/app" + next); return; }
   const box = loginForm.querySelector(".form-error");
-  if (res.data.wait) {                                        // locked: the button counts down, so the message doesn't repeat the time
+  if (res.data.wait) {
     clearErrors(loginForm);
     box.innerHTML = `Too many wrong passwords, so this account is paused for a few minutes. <a class="text-link" href="/forgot">Reset your password</a>`;
     loginForm.password.value = "";
     holdOff(loginForm.querySelector("[type=submit]"), res.data.wait);
     box.querySelector("a").focus();
-  } else if (/^Wrong username or password/.test(res.data.error || "")) {   // the usual mistake: shown under the password, which is cleared to type again
+  } else if (/^Wrong username or password/.test(res.data.error || "")) {
     showErrors(loginForm, { errors: { password: res.data.error } });
     loginForm.password.value = "";
   }
@@ -168,12 +165,12 @@ if (kitForm) {
     if (res.ok) { const b = kitForm.querySelector("[type=submit]"); b.disabled = false; b.textContent = "Continue"; toAccount(res.data.kit_id, input.value); }
   });
   $("kit-back").addEventListener("click", () => { setup.hidden = true; kitForm.hidden = false; clearErrors(kitForm); input.select(); });
-  if ("auto" in kitForm.dataset) kitForm.requestSubmit();       // opened from the QR code on the card in the box
+  if ("auto" in kitForm.dataset) kitForm.requestSubmit();
 }
 setup?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const res = await submitting(setup, () => send("/api/setup", values(setup)));
-  if (res.ok) arrive(setup, "Signed up", "/app#/setup");          // straight into the guided setup, one step at a time
+  if (res.ok) arrive(setup, "Signed up", "/app#/setup");
   else if (res.data.code) { setup.hidden = true; kitForm.hidden = false; showErrors(kitForm, res.data); }
 });
 
@@ -189,11 +186,11 @@ if (findForm) {
     clearErrors(findForm);
     const b = findForm.querySelector("[type=submit]"); b.disabled = false; b.textContent = "Continue";
     const h = res.data, centre = h.mode === "centre";
-    if (h.url && h.url.startsWith("/start")) { b.disabled = true; b.textContent = "Opening sign-up…"; location.href = h.url; return; }   // a new kit on this Kinemera: straight to making the account
+    if (h.url && h.url.startsWith("/start")) { b.disabled = true; b.textContent = "Opening sign-up…"; location.href = h.url; return; }
     const owner = h.owner ? esc(h.owner) : "";
     box.innerHTML = h.here
       ? (h.claimed
-        ? `<p><b>That's the code for this hub, and it's already set up${centre ? (owner ? ` for ${owner}` : " for a care centre") : owner ? ` by ${owner}` : ""}.</b> ${centre ? "Ask the care team for an invite." : `Ask ${owner || "whoever set it up"} to invite you from their People page.`}</p><a class="btn btn-primary btn-block" href="/join">I have an invite</a>`
+        ? `<p><b>That's the code for this hub, and it's already set up${centre ? (owner ? ` for ${owner}` : " for a care centre") : owner ? ` by ${owner}` : ""}.</b> ${centre ? "Ask the care team for an invite." : `Ask ${owner || "whoever set it up"} to invite you from their Users page.`}</p><a class="btn btn-primary btn-block" href="/join">I have an invite</a>`
         : `<p><b>That's the code for this hub, and it's new.</b></p><a class="btn btn-primary btn-block" href="/start?code=${encodeURIComponent(input.value)}">Sign up</a>`)
       : (h.claimed
         ? `<p><b>Found your hub, ${esc(h.kit_id)}.</b> It's already set up, so ask whoever did it for an invite.</p><a class="btn btn-primary btn-block" href="${esc(h.url)}">Open your hub</a>`
@@ -226,7 +223,7 @@ function openInvite(inv) {
   $("join-phone-help").textContent = inv.role === "family"
     ? (inv.mode === "home" ? "Your phone number is shown to the rest of the family on the alert screen, so they can call you."
                            : "Your phone number lets the care team call you if something happens.")
-    : "Your phone number is shown on the alert screen, so people know who to call.";
+    : "Your phone number is shown on the alert screen, so whoever responds knows who to call.";
   codeForm.hidden = true; joinForm.hidden = false;
   (inv.name ? joinForm.username : joinForm.name).focus();
   if (location.pathname === "/join") history.replaceState(null, "", "/join/" + inv.code.replace("-", ""));
@@ -250,7 +247,7 @@ if (codeForm) {
     if (res.data.error && !res.data.errors) { joinForm.hidden = true; codeForm.hidden = false; showErrors(codeForm, res.data); }
   });
   if (DATA.invite) openInvite(DATA.invite);
-  else if (/^Too many wrong codes/.test(codeForm.querySelector(".form-error").textContent)) {   // opened a link while this device is waiting
+  else if (/^Too many wrong codes/.test(codeForm.querySelector(".form-error").textContent)) {
     const b = codeForm.querySelector("[type=submit]"); b.dataset.label = b.textContent; holdOff(b, 600);
   }
 }

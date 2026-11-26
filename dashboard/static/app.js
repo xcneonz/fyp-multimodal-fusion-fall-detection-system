@@ -5,19 +5,29 @@ const $ = (id) => document.getElementById(id);
 const ME = window.ME || { role: "family", name: "", caps: [], invite_roles: [] };
 const ROLE = ME.role, CAPS = new Set(ME.caps || []);
 const can = (cap) => CAPS.has(cap);
-const LIVE = can("monitor");                     // live heat view layout (admin, caregiver); family get the calm one
-const HEAT = LIVE || can("heat_view");           // the calm layout with the heat view on top: the family at home
+const LIVE = can("monitor");
+const HEAT = LIVE || can("heat_view");
 const EDIT_ROOM = can("configure") || can("room_settings");
 const CAN_PICK_HEAT = can("heat_sensor");
 const SRC_TAG = { webcam: "Thermal sensor 32×24", webcam80: "Thermal sensor 80×62" };
 const MODE = window.MODE === "home" ? "home" : "centre", HOME = MODE === "home";
 const ROLE_WORD = { admin: "Admin", caregiver: "Caregiver", family: "Family" };
 const roleWord = (u) => HOME && u.is_primary ? "Main account" : ROLE_WORD[u.role];
-const onCall = (al) => HOME || ROLE !== "caregiver" || onDutyNow() || !!(al && al.escalated);   // off duty = not in the centre
+const onCall = (al) => HOME || ROLE !== "caregiver" || onDutyNow() || !!(al && al.escalated);
 const respondsTo = (al) => can("respond") && onCall(al);
 const OUTCOME_WORD = { fall: "Real fall", false_alarm: "False alarm" };
 document.querySelectorAll("[data-cap]").forEach((el) => { if (!el.dataset.cap.split(" ").some(can)) el.hidden = true; });
 document.querySelectorAll("[data-care]").forEach((el) => { if (el.dataset.care !== MODE) el.hidden = true; });
+const SETTABLE = new Set(window.SETTABLE || []);
+document.querySelectorAll("[data-setting]").forEach((el) => { if (!SETTABLE.has(el.dataset.setting)) el.hidden = true; });
+document.querySelectorAll("#settings-form > fieldset").forEach((f) => {
+  const fields = f.querySelectorAll("[data-setting]");
+  if (fields.length && [...fields].every((x) => x.hidden)) f.hidden = true;
+});
+const editable = (key) => {
+  const el = document.querySelector(`[data-setting="${key}"]`);
+  return SETTABLE.has(key) && !!el && !el.closest("[hidden]:not(.view)");
+};
 if (!can("devices")) document.querySelectorAll('a.chip[href="#/devices"]').forEach((a) => a.removeAttribute("href"));
 if (can("family_alerts")) document.querySelector("#sound-local").closest("label").querySelector("small").textContent = "Only on this phone or computer. Plays once when a caregiver confirms a real fall.";
 
@@ -75,7 +85,7 @@ addEventListener("resize", () => { clearTimeout(fitAll.t); fitAll.t = setTimeout
 function toast(msg, kind = "ok") {
   const el = $("toast");
   el.textContent = msg; el.dataset.kind = kind;
-  el.hidden = true; void el.offsetWidth; el.hidden = false;      // replay the entrance for back-to-back toasts
+  el.hidden = true; void el.offsetWidth; el.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (el.hidden = true), 3200);
 }
@@ -85,7 +95,12 @@ async function post(url, body, method = "POST") {
   if (!r.ok) { const e = new Error(data.error || Object.values(data.errors || {})[0] || `request failed (${r.status})`); e.errors = data.errors; throw e; }
   return data;
 }
-const initials = (name) => (name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+function needsText(btn, field, when = () => true) {
+  const sync = () => { btn.disabled = when() && !field.value.trim(); };
+  field.addEventListener("input", sync); sync();
+  return sync;
+}
+const initials =(name) => (name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const TITLES = /^(nurse|dr\.?|doctor|mdm\.?|madam|mr\.?|mrs\.?|ms\.?|miss|mx\.?|sister|sr\.?|prof\.?|encik|puan|cik|tuan|uncle|auntie|aunty)$/i;
 const firstName = (name) => {
   const w = (name || "").trim().split(/\s+/).filter(Boolean);
@@ -98,10 +113,10 @@ const C = {};
 function readTheme() {
   const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
   Object.assign(C, {
-    ink: v("--ink"), inkHex: v("--ink"), bg: v("--bg"), ink2: v("--ink-2"), ink3: v("--ink-3"), ink4: v("--ink-4"),
-    grid: v("--line"), grid2: v("--line"), line2: v("--line-2"), label: v("--ink-3"), empty: v("--ink-4"),
-    t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), ember: v("--ember"), tagBg: v("--tag-bg"),
-    ok: v("--ok"), safe: v("--safe"), warn: v("--watch"), watch: v("--watch"), crit: v("--crit"), info: v("--info"),
+    ink: v("--ink"), bg: v("--bg"), ink3: v("--ink-3"), ink4: v("--ink-4"),
+    grid: v("--line"), grid2: v("--line"), label: v("--ink-3"), empty: v("--ink-4"),
+    t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), ember: v("--ember"),
+    ok: v("--ok"), warn: v("--watch"), watch: v("--watch"), crit: v("--crit"), info: v("--info"),
     act: { standing: v("--a-standing"), walking: v("--a-walking"), sitting: v("--a-sitting"), bending: v("--a-bending"), lying: v("--a-lying") },
   });
   C.trace = S.lastState === "verifying" ? C.watch : C.ember; C.trace2 = C.info;
@@ -121,15 +136,16 @@ const themePref = () => document.documentElement.dataset.pref || "auto";
 $("theme-pick").addEventListener("click", (e) => {
   const b = e.target.closest("[data-theme]"); if (!b) return;
   const next = b.dataset.theme;
-  try { localStorage.setItem("fg-theme", next); } catch (err) { /* private mode */ }
+  try { localStorage.setItem("fg-theme", next); } catch (err) { }
   if (document.startViewTransition && !reduceMotion) document.startViewTransition(() => applyTheme(next)); else applyTheme(next);
 });
 darkQuery.addEventListener("change", () => { if (themePref() === "auto") applyTheme("auto"); });
 
-const VIEWS = ["monitor", "events", "care", "record", "devices", "model", "people", "settings", "setup", "help"];
-const VIEW_CAPS = { care: "care_read", record: "research", model: "research", devices: "devices", people: "manage_users", setup: "configure" };
+const VIEWS = ["monitor", "events", "care", "record", "devices", "model", "users", "settings", "setup", "help"];
+const VIEW_CAPS = { care: "care_read", record: "research", model: "research", devices: "devices", users: "manage_users", setup: "configure" };
 const canSee = (v) => !VIEW_CAPS[v] || can(VIEW_CAPS[v]);
 function route() {
+  if (location.hash === "#/people") return history.replaceState(null, "", "#/users"), route();
   const [, v, id] = location.hash.match(/^#\/(\w+)(?:\/(\d+))?/) || [];
   const next = VIEWS.includes(v) && canSee(v) ? v : "monitor";
   if (next === "events" && id) { S.focusEvent = Number(id); if (S.view === "events") { history.replaceState(null, "", "#/events"); return loadEvents(); } }
@@ -153,14 +169,14 @@ function showView(next) {
   if (S.view === "settings") { loadSettings(); loadAccount(); }
   if (S.view === "record") { socket.emit("record_page"); loadRecord(); }
   if (S.view === "care") loadCare();
-  if (S.view === "people") loadPeople();
+  if (S.view === "users") loadPeople();
   if (S.view === "model") loadModels();
   if (S.view === "monitor") loadActivity();
   if (S.status) renderStatus();
   requestAnimationFrame(() => { resizeCanvases(); watchSegs(); });
   if (S.view === "monitor") redrawThermal();
   scrollTo(0, 0);
-  if (typeof onView === "function") onView(S.view);       // the guided setup, Help and Ember's tips (guide.js)
+  if (typeof onView === "function") onView(S.view);
 }
 addEventListener("hashchange", route);
 
@@ -185,7 +201,7 @@ function syncSeg(seg, instant) {
   seg.classList.add("has-thumb");
   seg.classList.toggle("sliding-off", !!instant);
   seg.style.setProperty("--sx", `${on.offsetLeft}px`); seg.style.setProperty("--sw", `${on.offsetWidth}px`);
-  seg.style.setProperty("--sy", `${on.offsetTop}px`); seg.style.setProperty("--sh", `${on.offsetHeight}px`);   // a seg in two rows
+  seg.style.setProperty("--sy", `${on.offsetTop}px`); seg.style.setProperty("--sh", `${on.offsetHeight}px`);
 }
 const segWatch = new MutationObserver((ms) => { for (const m of ms) { const seg = m.target.closest?.(".seg"); if (seg) syncSeg(seg, !seg.classList.contains("has-thumb")); } });
 function watchSegs() {
@@ -212,9 +228,9 @@ function tickClock() {
 setInterval(tickClock, 1000); tickClock();
 
 socket.on("connect", () => { S.connected = true; S.lostAt = null; renderStatus(); renderTop(); });
-socket.on("connect_error", () => { fetch("/api/me").catch(() => {}); });     // signed out -> the fetch guard redirects
+socket.on("connect_error", () => { fetch("/api/me").catch(() => {}); });
 socket.on("disconnect", () => { S.connected = false; S.lostAt = Date.now() / 1000; renderStatus(); renderTop(); });
-socket.on("signed_out", () => {          // turned off, a new role, or the password changed: still signed in here -> start afresh, else the fetch guard goes to sign-in
+socket.on("signed_out", () => {
   fetch("/api/me").then((r) => { if (r.ok) location.reload(); }).catch(() => {});
 });
 setInterval(() => { if (!S.connected && S.status) renderStatus(); }, 1000);
@@ -248,7 +264,7 @@ function currentState() {
 
 const HOW_NOW = {
   "AI model": (al) => `The AI saw what looks like a fall at ${hm(al.started)}${al.confidence ? ` (${Math.round(al.confidence * 100)}% sure)` : ""}.`,
-  "motion sensor": (al) => `The motion sensor felt a hard fall at ${hm(al.started)}, out of the thermal sensor's view.`,
+  "motion sensor": (al) => `The motion sensor felt a hard fall and they've stayed down since ${hm(al.started)}, out of the thermal sensor's view.`,
   "impact + posture": (al) => `A hard impact at ${hm(al.started)}, then down on the floor.`,
   "lying rule": () => "Lying still on the floor, with no hard impact.",
   "posture drop": (al) => `Went from upright to lying at ${hm(al.started)}.`,
@@ -269,9 +285,10 @@ function describe(state) {
       count: { num: clockDur(lost), label: "since the connection was lost, retrying" },
       actions: `<button class="btn btn-watch" data-act="retry">Retry now</button>${can("devices") ? `<a class="btn btn-quiet" href="#/devices">Open Devices</a>` : ""}` });
   } else if (state === "paused" && s.connected === false) {
-    Object.assign(d, s.sensors_at_kit
+    const away = kitAt();
+    Object.assign(d, away
       ? { icon: "i-unplug", kicker: "Sensors elsewhere", title: "Not watching",
-          detail: `The sensors are watching a home kit (${esc(s.sensors_at_kit)}) right now, so ${them} isn't being watched here. Choose this room again on the Devices page.`,
+          detail: `The sensors are watching a home kit (${esc(away)}) right now, so ${them} isn't being watched here. Choose this room again on the Devices page.`,
           short: "The sensors are watching a home kit right now.", actions: can("devices") ? `<a class="btn btn-quiet" href="#/devices">Open Devices</a>` : "" }
       : { icon: "i-unplug", kicker: "Kinemera hub", title: "Not connected",
           detail: `Your Kinemera hub isn't sending anything yet, so falls can't be detected. Plug it in near ${them}, switch it on and charge the motion sensor. This page updates by itself.`,
@@ -402,7 +419,7 @@ function familyCopy(state, d) {
   } else if (["news", "responding", "clear"].includes(state)) {
     d.actions = acts;
   }
-  if (state === "paused" && can("devices")) d.actions = acts;      // e.g. the home's main account: the way to fix it stays
+  if (state === "paused" && can("devices")) d.actions = acts;
 }
 
 function setTicker(el, text) {
@@ -417,7 +434,7 @@ function setTicker(el, text) {
 
 function renderStatus() {
   const state = currentState(), s = S.status, d = describe(state);
-  const look = state === "confirmed" && !respondsTo(s.alert) && !LIVE ? "responding" : state;   // the family isn't alarmed while the care team handles it
+  const look = state === "confirmed" && !respondsTo(s.alert) && !LIVE ? "responding" : state;
   document.body.dataset.alert = look;
   $("stage").dataset.state = look;
   const frozen = state === "offline" || (S.status && !S.status.sensors.thermal.ok);
@@ -439,7 +456,11 @@ function renderStatus() {
   }
   $("hero-detail").innerHTML = d.detail;
   $("hero").toggleAttribute("data-sim", !!d.sim);
-  document.body.dataset.kit = s && s.connected === false ? "off" : "on";
+  const kitState = s && s.connected === false ? "off" : "on";
+  if (HUB_ADMIN && document.body.dataset.kit && document.body.dataset.kit !== kitState) {
+    loadHomes().then(() => { HOMES.loaded = true; if (S.view === "devices") renderSensorsAt(); });
+  }
+  document.body.dataset.kit = kitState;
   $("hero-countdown").hidden = !d.count;
   if (d.count) {
     setTicker($("hero-count"), d.count.num);
@@ -506,7 +527,6 @@ function renderStatus() {
 }
 const nowFor = (state) => ["verifying", "confirmed", "responding"].includes(state) && S.status.alert.now && (LIVE || respondsTo(S.status.alert)) ? S.status.alert.now : null;
 
-// The voice check-in (edge/voice.py): what they said to the room speaker, for whoever sees "Right now".
 const voiceCheck = (state) => ["verifying", "confirmed", "responding"].includes(state) && (LIVE || respondsTo(S.status.alert)) && S.status.voice ? S.status.voice.check : null;
 const SAID = { unclear: "Couldn't make out the answer", none: "No answer" };
 function saidFor(state) {
@@ -536,7 +556,7 @@ document.addEventListener("click", (e) => {
 function tellNews(n, d) {
   let rang = 0;
   try { rang = Number(localStorage.getItem("kinemera.newsRang")) || 0; localStorage.setItem("kinemera.newsRang", n.id); } catch (e) {}
-  if (rang === n.id || Date.now() / 1000 - n.outcome_ts > 600) return;     // once per fall, and only while it's news
+  if (rang === n.id || Date.now() / 1000 - n.outcome_ts > 600) return;
   if (soundOn() && S.soundUnlocked) chime();
   notify(d.title, d.short.replace(/<[^>]+>/g, ""));
 }
@@ -560,7 +580,7 @@ function fireWave(state) {
 function renderSheet(state, d) {
   const sheet = $("sheet"), open = state === "confirmed" && respondsTo(S.status.alert);
   const wasOpen = !sheet.hidden;
-  if (sheet.classList.contains("leaving")) return;      // let it finish folding away
+  if (sheet.classList.contains("leaving")) return;
   sheet.hidden = !open;
   if (!open) return;
   const al = S.status.alert;
@@ -642,12 +662,12 @@ document.addEventListener("click", (e) => {
   if (a && (a.closest("#hero-actions") || a.closest("#banner") || a.closest("#su-alert"))) respond(a.dataset.act, a);
 });
 socket.on("outcome", (m) => {
-  if (m.by_id === ME.id || can("family_alerts")) return;      // the centre family: a real fall is its own screen, a false alarm only goes in the log
+  if (m.by_id === ME.id || can("family_alerts")) return;
   toast(`${firstName(m.by)} recorded ${m.outcome === "fall" ? "a real fall" : "a false alarm"}${m.test ? " (test)" : ""}`, "info");
 });
 $("sheet-ack").addEventListener("click", () => respond("ack"));
 $("sheet-cancel").addEventListener("click", () => respond("cancel"));
-$("sheet").addEventListener("keydown", (e) => {          // keep keyboard focus inside the sheet
+$("sheet").addEventListener("keydown", (e) => {
   if (e.key !== "Tab") return;
   const f = [...$("sheet").querySelectorAll("button, a[href], summary")].filter((x) => x.offsetParent), i = f.indexOf(document.activeElement);
   e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
@@ -670,7 +690,7 @@ function setFavicon(state) {
 function renderTop() {
   if (!S.status) return;
   $("room-name").textContent = S.status.settings.room_name;
-  if (!LIVE && !can("devices")) return;            // only these accounts get the sensor details
+  if (!LIVE && !can("devices")) return;
   if (!S.connected) return setChip("pill-sensors", "unknown", "Sensors unknown", "Not connected to the hub, so the sensors can't be checked");
   const s = S.status, ph = s.sensors.acc, gy = s.sensors.gyr, th = s.sensors.thermal;
   const sim = mockMotion(s);
@@ -725,7 +745,7 @@ function aiView(s) {
   let key = ai.top, p = ai.top_p;
   if (isFall(key) && !backed && alert === "idle") {
     const best = Object.entries(ai.probs || {}).filter(([k]) => !isFall(k)).sort((x, y) => y[1] - x[1])[0];
-    if (best) { key = best[0]; p = best[1] / Math.max(1e-6, 1 - ai.fall_p); }     // share among everyday activities
+    if (best) { key = best[0]; p = best[1] / Math.max(1e-6, 1 - ai.fall_p); }
   }
   return { key, p: Math.min(1, p), word: AI_WORD[key], pose: AI_POSE[key], fall_p: ai.fall_p, threshold: ai.threshold };
 }
@@ -746,10 +766,13 @@ function currentActivity(s) {
   const act = ai ? ai.pose || a.label : a.label;
   return { act, word: ai ? ai.word : act === "fall" ? "Possible fall" : ACT_WORD[act], ai };
 }
+const liveActivity = () => S.shown || null;
 function renderActivity() {
   const s = S.status, a = s.activity;
   const { act, word, ai } = currentActivity(s);
+  const changed = !S.shown || S.shown.act !== act || S.shown.word !== word;
   S.shown = { act, word };
+  if (changed && thermal.last) redrawThermal();
   $("act").dataset.act = act;
   if (act !== shownAct) { poseFor(act); shownAct = act; }
   const w = $("act-word");
@@ -763,10 +786,10 @@ function renderActivity() {
     $("ai-line").dataset.hot = ai.fall_p >= ai.threshold ? "1" : "0";
   }
   const name = who();
-  $("act-for").textContent = act === "away" ? `Nobody in view for ${dur(a.for)}${s.sensors.acc.ok ? ". The motion sensor is still on" : ""}` : `${name ? name + ", " : ""}for ${dur(a.for)}`;
+  $("act-for").textContent = act === "away" ? `${a.for >= 1 ? `Nobody in view for ${dur(a.for)}` : "Just left the view"}${s.sensors.acc.ok ? ". The motion sensor is still on" : ""}` : `${name ? name + ", " : ""}${a.for >= 1 ? `for ${dur(a.for)}` : "just now"}`;
   const e = a.evidence || {};
   const camMove = e.thermal_speed > 1.3 ? ", moving across the room" : e.posture && e.posture !== "none" ? ", staying in place" : "";
-  $("ev-camera").textContent = !s.sensors.thermal.ok ? "No heat data" : !e.posture || e.posture === "none" ? "No one in view" : POSTURE_WORD[e.posture] + camMove;
+  $("ev-camera").textContent = !s.sensors.thermal.ok ? "No thermal data" : !e.posture || e.posture === "none" ? "No one in view" : POSTURE_WORD[e.posture] + camMove;
   $("ev-phone").textContent = e.phone_moving === null || e.phone_moving === undefined ? "No motion data"
     : e.walking_rhythm ? `Walking rhythm, ${e.step_hz} steps/s` : e.phone_moving ? "Moving" : "Still";
   actLog.push([Date.now() / 1000, act === "fall" ? "lying" : ACT_WORD[act] ? act : a.label]);
@@ -795,9 +818,9 @@ const LUT = (() => {
   }
   return lut;
 })();
-const ROOM_TOP = .42;          // the room fills the cool end of the colours (black to purple), people the warm end
+const ROOM_TOP = .42;
 const COLD = [[6, 8, 28], [18, 26, 84], [44, 58, 150], [92, 82, 196], [140, 110, 214]];
-const COLD_LUT = (() => {       // the room in cold blues and violets: shapes to find the bed by, never a photo
+const COLD_LUT = (() => {
   const lut = new Uint8ClampedArray(256 * 3);
   for (let i = 0; i < 256; i++) {
     const p = (i / 255) * .8 * (COLD.length - 1), k = Math.min(COLD.length - 2, Math.floor(p)), f = p - k;
@@ -805,13 +828,13 @@ const COLD_LUT = (() => {       // the room in cold blues and violets: shapes to
   }
   return lut;
 })();
-function roomBand(frame, amb) {   // the room's own spread, so furniture, doors and windows show as shades of purple
+function roomBand(frame, amb) {
   const s = Float32Array.from(frame).filter((v) => v < amb + 2).sort();
   if (s.length < 8) return [amb - 1, amb + 1];
   const p = (q) => s[Math.min(s.length - 1, Math.floor(q * s.length))];
   return [Math.min(p(.1), amb - .55), Math.max(p(.99) + .05, amb + .55)];
 }
-function roomSmooth(m) {          // the sensor's grain is evened out in the room only; people stay sharp
+function roomSmooth(m) {
   const [rows, cols] = dims(m), f = m.frame, out = new Float32Array(f.length);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = r * cols + c;
@@ -834,7 +857,7 @@ function heatV(t, m) {
 }
 const lutColor = (v, a = 1) => { const i = Math.max(0, Math.min(255, v * 255 | 0)) * 3; return `rgba(${LUT[i]},${LUT[i + 1]},${LUT[i + 2]},${a})`; };
 const ROWS = 24, COLS = 32, BUFFER_SEC = 60;
-const TRAIL_MIN_CELLS = 1.5;        // the movement trail shows once the body has moved this far (32x24 cells) in 3 s
+const TRAIL_MIN_CELLS = 1.5;
 const dims = (m) => [m.rows || ROWS, m.cols || COLS];
 const raw = document.createElement("canvas"); raw.width = COLS; raw.height = ROWS;
 const rawCtx = raw.getContext("2d");
@@ -853,7 +876,8 @@ socket.on("thermal", (m) => {
   thermal.rlo = thermal.rlo == null ? rl : thermal.rlo * 0.9 + rl * 0.1;
   thermal.cut = thermal.cut == null ? ct : thermal.cut * 0.9 + ct * 0.1;
   m.rlo = thermal.rlo; m.cut = m.room ? Math.max(thermal.cut, f.ambient + 1.5) : thermal.cut;
-  m.lo = thermal.lo; m.hi = thermal.hi; m.act = S.shown ? (S.shown.act === "fall" ? "lying" : S.shown.act) : "standing";
+  m.lo = thermal.lo; m.hi = thermal.hi;
+  m.shown = liveActivity();
   thermal.buf.push(m);
   while (thermal.buf.length && thermal.buf[0].t < m.t - BUFFER_SEC) thermal.buf.shift();
   thermal.last = m;
@@ -868,7 +892,7 @@ socket.on("thermal", (m) => {
   }
 });
 
-const frameAt = (t) => {      // nearest buffered frame to time t
+const frameAt = (t) => {
   const b = thermal.buf;
   if (!b.length) return null;
   let lo = 0, hi = b.length - 1;
@@ -877,7 +901,7 @@ const frameAt = (t) => {      // nearest buffered frame to time t
 };
 
 const zonesNow = () => (S.settings && S.settings.rest_zones) || [];
-const Z = { draft: null, from: null, key: null };          // the bed or sofa being drawn on the Devices page
+const Z = { draft: null, from: null, key: null };
 function redrawThermal() {
   const live = thermal.last, shown = thermal.replayAt !== null ? frameAt(thermal.replayAt) : live;
   if (S.view === "monitor") { drawScope($("thermal"), shown, { overlay: true, mode: thermal.mode, zones: zonesNow() }); drawGlow(shown); }
@@ -889,12 +913,25 @@ function redrawThermal() {
   if (S.view === "setup" && typeof drawSetup === "function") drawSetup(live);
 }
 
+function soften(a, rows, cols, mix) {
+  const tmp = new Float32Array(a.length), out = new Float32Array(a.length);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c;
+    tmp[i] = (a[i - (c > 0)] + 2 * a[i] + a[i + (c < cols - 1)]) / 4;
+  }
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c, b = (tmp[i - (r > 0) * cols] + 2 * tmp[i] + tmp[i + (r < rows - 1) * cols]) / 4;
+    out[i] = a[i] + (b - a[i]) * mix;
+  }
+  return out;
+}
 function paintRaw(m) {
   const [rows, cols] = dims(m);
   if (raw.width !== cols || raw.height !== rows) { raw.width = cols; raw.height = rows; img = rawCtx.createImageData(cols, rows); }
-  const fr = m.cut == null || m.room ? m.frame : roomSmooth(m);
+  const mix = cols >= 64 ? 1 : .5;
+  const fr = soften(m.cut == null || m.room ? m.frame : roomSmooth(m), rows, cols, mix), shade = m.room && soften(m.room, rows, cols, mix);
   for (let i = 0; i < fr.length; i++) {
-    const cold = m.room && fr[i] <= m.cut, lut = cold ? COLD_LUT : LUT, v = cold ? m.room[i] : heatV(fr[i], m) * 255 | 0;
+    const cold = shade && fr[i] <= m.cut, lut = cold ? COLD_LUT : LUT, v = cold ? Math.min(255, shade[i] | 0) : heatV(fr[i], m) * 255 | 0;
     img.data[i * 4] = lut[v * 3]; img.data[i * 4 + 1] = lut[v * 3 + 1]; img.data[i * 4 + 2] = lut[v * 3 + 2]; img.data[i * 4 + 3] = 255;
   }
   rawCtx.putImageData(img, 0, 0);
@@ -984,7 +1021,7 @@ function drawScope(cv, m, { overlay = true, compact = false, mode = "heat", zone
   } else ctx.drawImage(raw, ox, oy, fw, fh);
   if (zones && (zones.length || draft)) drawZones(ctx, zones, draft, ox, oy, fw / COLS, fh / ROWS, k);
   if (!overlay) return;
-  const f = m.features, sx = fw / COLS, sy = fh / ROWS;          // model-grid cells: the box, trail, label
+  const f = m.features, sx = fw / COLS, sy = fh / ROWS;
   if (!f.present || !f.bbox) return;
   const { g, W: gw, H: gh } = upsample(m);
   const [br, bc, bh, bw] = f.bbox;
@@ -1008,13 +1045,13 @@ function drawScope(cv, m, { overlay = true, compact = false, mode = "heat", zone
     ctx.beginPath(); ctx.moveTo(ox + (a[1] + .5) * sx, oy + (a[0] + .5) * sy); ctx.lineTo(ox + (b[1] + .5) * sx, oy + (b[0] + .5) * sy); ctx.stroke();
   }
   if (compact) return;
-  const replaying = (thermal.replayAt !== null && cv.id === "thermal") || cv.id !== "thermal";
-  const live = !replaying && S.shown;
-  const act = live ? S.shown.act : m.act || "standing";
+  const live = m === thermal.last;
+  const shown = live ? liveActivity() : m.shown;
+  if (!shown || shown.act === "away") return;
+  const { act, word: label } = shown;
   const st = S.status ? currentState() : "clear";
-  const alerting = !replaying && (st === "verifying" || st === "confirmed");
-  const label = live ? S.shown.word : ACT_WORD[act] || POSTURE_WORD[f.posture];
-  const dotColor = alerting ? (st === "confirmed" ? "#FF4D5E" : "#FFC53D") : TAG_COLOR[act] || "#fff";
+  const alerting = live && (st === "verifying" || st === "confirmed");
+  const dotColor = alerting ? (st === "confirmed" ? "#FF4D5E" : "#FFC53D") : TAG_COLOR[act === "fall" ? "lying" : act] || "#fff";
   const [r, c, h, w] = f.bbox;
   const fs = 13 * k;
   ctx.font = `600 ${fs}px "Geist", system-ui, sans-serif`;
@@ -1056,7 +1093,7 @@ function drawZones(ctx, zones, draft, ox, oy, sx, sy, k) {
 
 function drawTerrain(ctx, W, H, k, m) {
   const { g, W: gw, H: gh } = upsample(m);
-  const rows = gh, step = Math.max(2, Math.round(gh / 24));   // about 24 ridges for either sensor
+  const rows = gh, step = Math.max(2, Math.round(gh / 24));
   const top = H * (.1 + .3 * thermal.tilt), bottom = H * .9, yaw = thermal.yaw;
   ctx.fillStyle = "#07060C"; ctx.fillRect(0, 0, W, H);
   for (let r = 0; r < rows; r += step) {
@@ -1130,10 +1167,10 @@ document.querySelector(".mode").addEventListener("click", (e) => {
   thermal.mode = b.dataset.mode;
   $("stage").dataset.mode = thermal.mode;
   document.querySelectorAll(".mode button").forEach((x) => x.setAttribute("aria-checked", x === b));
-  try { localStorage.setItem("fg-view", thermal.mode); } catch (err) { /* private mode */ }
+  try { localStorage.setItem("fg-view", thermal.mode); } catch (err) { }
   redrawThermal();
 });
-try { const v = localStorage.getItem("fg-view"); if (v === "terrain") document.querySelector('.mode [data-mode="terrain"]').click(); } catch (err) { /* ignore */ }
+try { const v = localStorage.getItem("fg-view"); if (v === "terrain") document.querySelector('.mode [data-mode="terrain"]').click(); } catch (err) { }
 
 const replay = { from: 0, to: 0, alertT: 0, start: 0, raf: 0, src: null };
 async function startFallReplay(alertT) {
@@ -1163,7 +1200,7 @@ async function startFallReplay(alertT) {
       $("replay-label").textContent = "Live view"; $("replay-time").textContent = "";
       replay.raf = requestAnimationFrame(tick); return;
     }
-    const len = replay.to - replay.from, loop = len + 1.2;     // short pause at the end of each loop
+    const len = replay.to - replay.from, loop = len + 1.2;
     const el = ((performance.now() - replay.start) / 1000) % loop, t = replay.from + Math.min(el, len);
     drawScope($("sheet-thermal"), replay.src(t), { overlay: true });
     const rel = t - replay.alertT, mk = 100 * (replay.alertT - replay.from) / len;
@@ -1185,11 +1222,12 @@ function roundRect(ctx, x, y, w, h, r) {
 
 function renderCamMeta() {
   const th = S.status.sensors.thermal, src = (th.info && th.info.source) || th.source;
-  $("hud-fps").textContent = th.ok && th.fps != null ? `${th.fps.toFixed(0)} fps` : "";     // fps isn't in the family's status
+  $("hud-fps").textContent = th.ok && th.fps != null ? `${th.fps.toFixed(0)} fps` : "";
   const badge = $("thermal-badge");
   const want = th.source || src;
-  badge.textContent = !CAN_PICK_HEAT ? (th.ok ? "Thermal sensor" : "Thermal sensor: not connected")
+  const label = !CAN_PICK_HEAT ? (th.ok ? "Thermal sensor" : "Thermal sensor: not connected")
     : th.ok || want !== src ? (SRC_TAG[want] || "Thermal sensor") : "Thermal sensor: not connected";
+  if (badge.dataset.label !== label) badge.dataset.label = label, badge.innerHTML = esc(label).replace(/^Thermal sensor (?=\d)/, '<span class="src-long">Thermal sensor </span>');
   $("src-menu").querySelectorAll("[data-src]").forEach((x) => x.setAttribute("aria-checked", x.dataset.src === want));
   if (!th.ok) {
     $("scope-empty").hidden = false;
@@ -1229,7 +1267,7 @@ class Sweep {
     const yOf = (v) => this.lines === 1 ? H - 3 * dpr - (v / this.range) * (H - 8 * dpr) : H / 2 - (v / this.range) * (H / 2 - 4 * dpr);
     const visible = (t) => t <= now && (t >= cycle || t >= now - P + gap);
     const colors = this.colorKeys.map((k) => C[k]);
-    if (this.lines === 1) {          // soft fill under the single trace
+    if (this.lines === 1) {
       ctx.beginPath(); let pen = false, prevT = null, startX = 0;
       for (const [t, v] of this.data) {
         if (!visible(t) || (prevT !== null && (t >= cycle) !== (prevT >= cycle))) { if (pen) { ctx.lineTo(xOf(prevT), H); ctx.lineTo(startX, H); } pen = false; if (!visible(t)) { prevT = t; continue; } }
@@ -1318,7 +1356,7 @@ async function loadActivity() {
     TL.activity = act;
     TL.events = ev.filter((e) => e.ts >= act.start);
     drawTimeline(); summariseToday();
-  } catch (e) { /* server restarting; the next refresh retries */ }
+  } catch (e) { }
 }
 setInterval(() => { if (S.view === "monitor") loadActivity(); }, 60000);
 const moveWord = (l) => l === undefined ? "no motion data" : l < 0.15 ? "still" : l < 0.6 ? "light movement" : "active";
@@ -1449,10 +1487,10 @@ function eventDetail(e) {
   return e.after_fall || "";
 }
 const escalatedWord = (e) => /^(No caregiver was on duty|Everyone is alerted|No response in)/.test(e.escalate_reason || "")
-  ? "Family alerted" : "Every caregiver alerted";      // events from before the change brought the family in
+  ? "Family alerted" : "Every caregiver alerted";
 function renderRecent() {
   const list = S.status.recent, key = JSON.stringify(list.map((e) => [e.id, e.status, e.outcome])), tick = Math.floor(Date.now() / 30000);
-  if (key === S.recentKey && tick === S.recentTick) return;      // re-render every 30 s so "5 min ago" stays true
+  if (key === S.recentKey && tick === S.recentTick) return;
   const first = S.recentKey === "", changed = key !== S.recentKey;
   S.recentKey = key; S.recentTick = tick;
   if (changed && !first && S.view === "events") loadEvents();
@@ -1470,7 +1508,7 @@ function renderRecent() {
   $("recent-list").querySelectorAll("canvas[data-thumb]").forEach((cv) => drawThumb(cv, cv.dataset.thumb));
 }
 const HOW = { "AI model": "Detected by the AI model", "impact rule": "Detected by impact", "lying rule": "Lying still too long", "posture drop": "The thermal sensor saw a drop to the floor",
-  "motion sensor": "Felt by the motion sensor, out of the thermal sensor's view", "impact + posture": "Detected by impact, then on the floor", test: "A test alert" };
+  "motion sensor": "A hard fall, then staying down, out of the thermal sensor's view", "impact + posture": "Detected by impact, then on the floor", test: "A test alert" };
 const E = { rows: [], sel: null, clip: null, thumbs: new Map(), labels: null, playing: false, pos: 0, speed: 1, raf: 0, lastT: 0 };
 const SPEEDS = [1, 0.5, 0.25];
 
@@ -1486,7 +1524,7 @@ async function drawThumb(cv, id) {
   const ctx = cv.getContext("2d");
   ctx.fillStyle = "#07060C"; ctx.fillRect(0, 0, cv.width, cv.height);
   const f = id ? await thumbFrame(Number(id)) : null;
-  if (!f) {      // no replay: an empty, cool room in the heat colours
+  if (!f) {
     const n = 8, s = cv.width / n, rows = Math.ceil(cv.height / s);
     for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) {
       ctx.fillStyle = `rgb(${24 + ((x * 7 + y * 5) % 4) * 4}, ${10 + (x + y) % 3 * 2}, ${48 + ((x * 3 + y) % 5) * 6})`;
@@ -1505,7 +1543,7 @@ function eventsEmpty(kind) {
   $("review").classList.toggle("is-empty", !!kind);
   if (!kind) return;
   const look = {
-    none: ["i-check", "Nothing has happened yet", "When I notice a possible fall, I keep a 16-second replay of it here: the heat picture and the motion sensor, in sync, with what happened next.",
+    none: ["i-check", "Nothing has happened yet", "When I notice a possible fall, I keep a 16-second replay of it here: the thermal picture and the motion sensor, in sync, with what happened next.",
       can("test_alert") ? `<button class="btn btn-primary" type="button" data-ev="test"><svg>${use("i-flask")}</svg>Send a test alert</button>` : ""],
     filter: ["i-events", "Nothing of this kind", "No events match this filter.", `<button class="btn btn-quiet" type="button" data-ev="all">Show all events</button>`],
     offline: ["i-unplug", "Can't load events while disconnected", "The events are safe on the Kinemera hub. They'll show again as soon as this page can reach it.",
@@ -1514,10 +1552,10 @@ function eventsEmpty(kind) {
   box.innerHTML = `${kind === "offline" ? `<span class="ee-icon"><svg>${use(look[0])}</svg></span>` : kind === "none" ? emberArt("open") : heatScene(false)}<b>${look[1]}</b><p>${look[2]}</p>${look[3] ? `<div class="btn-row">${look[3]}</div>` : ""}`;
 }
 const EMBER_URL = (mood) => `/static/ember/ember-${mood}.svg`;
-function emberArt(mood, cls = "") {   // Ember, the guide: only ever decorative, the words beside it carry the meaning
+function emberArt(mood, cls = "") {
   return `<span class="ember-art ${cls}" aria-hidden="true"><img src="${EMBER_URL(mood)}" alt="" width="64" height="68" data-mood="${mood}"></span>`;
 }
-function heatScene(person) {          // an empty-state picture in the product's own language: a tiny heat view
+function heatScene(person) {
   const fig = { "1,5": 0, "1,6": 0, "2,4": 1, "2,5": 1, "2,6": 1, "2,7": 1, "3,4": 1, "3,5": 1, "3,6": 1, "3,7": 1, "4,5": 2, "4,6": 2, "5,5": 2, "5,6": 2, "6,5": 2, "6,6": 2 };
   const hot = ["#FAC127", "#F57D15", "#D44842"], cool = ["#1B0C35", "#22103F", "#1E0E3A", "#271248"];
   let cells = "";
@@ -1533,7 +1571,7 @@ $("events-empty").addEventListener("click", (e) => {
   if (b.dataset.ev === "retry") { if (!S.connected) socket.connect(); loadEvents(); }
   if (b.dataset.ev === "all") $("event-filter").querySelector('[data-kind="all"]').click();
 });
-function weekBars(events, test) {     // one bar a day for the last 7 days, today last
+function weekBars(events, test) {
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const n = Array(7).fill(0);
   events.filter((e) => e.detector !== "test" && test(e)).forEach((e) => { const d = 6 - Math.floor((day0 / 1000 - e.ts) / 86400 + 1); if (d >= 0 && d < 7) n[d]++; });
@@ -1629,7 +1667,7 @@ function showIncident(e) {
     + (e.outcome === "fall" && !HOME ? " The family was told." : ""), e.outcome === "fall" ? "crit" : "ok"]);
   if (e.status === "cancelled") steps.push([e.resolved_ts, "Marked as a false alarm", `By ${e.responder || "someone"}, ${response(e)} after the first warning.`, "ok"]);
   if (e.status === "interrupted") steps.push([null, "Monitoring stopped", "Kinemera stopped before anyone responded: the hub was switched off or restarted.", "warn"]);
-  for (const v of e.voice || []) {         // the voice check-in's answers and the quick messages, in time order
+  for (const v of e.voice || []) {
     const step = v.type === "message" ? [v.t, `${esc(v.by)}: “${esc(v.text)}”`, "Said in the room by the room speaker.", "info"]
       : [v.t, `Voice check-in: ${VOICE_STEP[v.result][0]}`, "", VOICE_STEP[v.result][1]];
     let at = steps.length, last = -Infinity;
@@ -1654,7 +1692,7 @@ function setupPlayer(e) {
   $("player-bar").hidden = !has;
   $("inc-moment").hidden = !has;
   if (!has) { drawScope($("inc-thermal"), null, {}); return; }
-  E.pos = Math.max(0, E.clip.event_ts - E.clip.t0 - 4);       // start a few seconds before the event
+  E.pos = Math.max(0, E.clip.event_ts - E.clip.t0 - 4);
   if (can("research")) fillTeach(e);
   renderClip();
   startPlay();
@@ -1889,7 +1927,7 @@ function renderStudioLive() {
     $("live-acc").textContent = s.recording.samples.acc || 0;
     $("live-gyr").textContent = s.recording.samples.gyr || 0;
   }
-  if (R.phase === "recording" && !s.recording.active && performance.now() - R.started > 1500) finishRecording(null);   // stopped by the safety limit
+  if (R.phase === "recording" && !s.recording.active && performance.now() - R.started > 1500) finishRecording(null);
   if (R.phase === "idle" || R.phase === "done") renderStudio();
 }
 async function startFlow() {
@@ -1964,7 +2002,7 @@ function renderDevices() {
     ...(DEV ? [["Gravity included", ph.gravity === null ? "–" : ph.gravity ? "Yes" : "No"], ["Source", ph.mock ? "Test data" : "Phone (Phyphox)"]] : []),
   ]);
   let h = "";
-  if (kitOff) h = s.sensors_at_kit ? `<b>The sensors are watching a home kit (${esc(s.sensors_at_kit)}) right now.</b> Choose this room again under Kinemera hub to watch it.`
+  if (kitOff) h = kitAt() ? `<b>The sensors are watching a home kit (${esc(kitAt())}) right now.</b> Choose this room again under Kinemera hub to watch it.`
     : "<b>Your Kinemera hub isn't connected yet.</b> Plug it in at home and switch it on, with the motion sensor charged. This page updates by itself.";
   else if (ph.mock) h = "<b>These readings are test data.</b> No motion sensor is connected, so a real fall can't be felt.";
   else if (!ph.ok) h = `<b>The motion sensor isn't sending anything.</b> Check it's switched on, charged, and on the same Wi-Fi as the hub.`
@@ -1990,8 +2028,8 @@ function renderDevices() {
   let t = "";
   if (kitOff) t = "Nothing from this place's thermal sensor yet.";
   else if (th.error) t = "<b>The thermal sensor isn't connected.</b> Check its cable into the hub. Falls to the floor can't be seen until it's back." + tech(esc(th.error));
-  else if (info.source === "webcam80") t = "Shown at 80 × 62. Falls are checked on the same 32 × 24 grid as the standard sensor, so they're detected the same way. Only heat readings are kept. The sensor can't take pictures.";
-  else t = "Only the 32 × 24 heat readings are kept. The sensor can't take pictures.";
+  else if (info.source === "webcam80") t = "Shown at 80 × 62. Falls are checked on the same 32 × 24 grid as the standard sensor, so they're detected the same way. Only thermal readings are kept. The sensor can't take pictures.";
+  else t = "Only the 32 × 24 thermal readings are kept. The sensor can't take pictures.";
   hint("dev-thermal-hint", t);
   $("dev-thermal-hint").classList.toggle("hint-quiet", !th.error);
   const crashes = Object.entries(s.crashes || {}).map(([k, v]) => `${k} ×${v}`).join(", ");
@@ -2015,13 +2053,16 @@ function renderVoiceDevice(s, kitOff) {
     : !v.ready ? `<b>${esc(v.why)}</b> Fall alerts work as normal without it.`
     : "During a possible fall it asks if they're okay and tells them help is coming. The microphone is only on while it asks, and no sound is kept.");
 }
+function kitAt() {
+  return HUB_ADMIN ? ((HOMES.list || []).find((h) => h.sensors_here) || {}).kit_id || null : null;
+}
 function renderSensorsAt() {
   const field = $("sensors-at-field");
   if (!HUB_ADMIN) return;
   if (!HOMES.loaded) { HOMES.loaded = true; loadHomes().then(renderSensorsAt); return; }
   const homes = HOMES.list.filter((h) => h.claimed);
   field.hidden = !homes.length;
-  const at = S.status.settings.sensors_at ?? "";
+  const at = (homes.find((h) => h.sensors_here) || {}).id ?? "";
   const opts = [["", S.status.settings.room_name || "The care centre"], ...homes.map((h) => [h.id, `${h.person_name || "A home"}'s home, ${h.room_name} (${h.kit_id})`])];
   const html = opts.map(([v, t]) => `<option value="${v}"${String(v) === String(at) ? " selected" : ""}>${esc(t)}</option>`).join("");
   if ($("sensors-at").dataset.html !== html) { $("sensors-at").innerHTML = html; $("sensors-at").dataset.html = html; }
@@ -2140,6 +2181,7 @@ function loadSettings() {
     renderBedHelp(st.rest_zones);
     form.voice_checkin.checked = st.voice_checkin !== false;
     renderVoiceSetting();
+    const vk = form.querySelector(`[name=voice][value="${st.voice}"]`); if (vk) vk.checked = true;
     form.escalate_after_sec.value = st.escalate_after_sec;
     form.querySelectorAll('input[type="range"]').forEach(fillRange);
     renderEscalation();
@@ -2151,12 +2193,29 @@ function loadSettings() {
     renderNotifyState();
   });
 }
-function renderVoiceSetting() {         // the switch says why, when this hub can't do the voice check-in
+function renderVoiceSetting() {
   const v = S.status && S.status.voice, off = !!(v && !v.ready && !v.starting);
   form.voice_checkin.disabled = off;
   $("voice-why").hidden = !off;
   if (off) $("voice-why").textContent = `Not available on this hub. ${v.why}`;
+  const list = Object.entries((v && v.voices) || {}), box = $("voice-choice");
+  $("voice-pick").hidden = !list.length || off || !SETTABLE.has("voice");
+  const key = list.map(([k]) => k).join();
+  if (list.length && box.dataset.keys !== key) {
+    box.dataset.keys = key;
+    box.innerHTML = list.map(([k, x]) => `<label><input type="radio" name="voice" value="${esc(k)}"><span><b>${esc(x.name)}</b>${esc(x.sound)}</span></label>`).join("");
+  }
+  const want = (S.settings && S.settings.voice) || (v && v.voice);
+  if (!box.querySelector("[name=voice]:checked") && want) { const el = box.querySelector(`[name=voice][value="${want}"]`); if (el) el.checked = true; }
 }
+const sampleAudio = new Audio();
+$("voice-play").addEventListener("click", async () => {
+  const k = (form.querySelector("[name=voice]:checked") || {}).value; if (!k) return;
+  const b = $("voice-play"); b.disabled = true; b.setAttribute("aria-busy", "true");
+  sampleAudio.pause(); sampleAudio.src = `/api/voice/sample/${encodeURIComponent(k)}`;
+  try { await sampleAudio.play(); } catch (e) { toast("The sample couldn't play. Try again.", "err"); }
+  finally { b.disabled = false; b.removeAttribute("aria-busy"); }
+});
 function renderBedHelp(zones) {
   const bed = (zones || []).some((z) => /bed/i.test(z.name));
   $("bed-help").innerHTML = "Between 10 pm and 7 am, when they get up and haven't gone back to bed after this long."
@@ -2171,16 +2230,18 @@ function renderEscalation() {
 form.escalate_after_sec.addEventListener("input", renderEscalation);
 async function saveSettings() {
   if (!EDIT_ROOM) return;
-  const body = {
-    room_name: form.room_name.value, person_name: form.person_name.value,
+  const all = {
+    room_name: form.room_name.value, person_name: form.person_name.value, place_name: form.place_name.value,
     verification_sec: Number((form.querySelector("[name=verification_sec]:checked") || {}).value || S.settings.verification_sec),
     sensitivity: form.querySelector("[name=sensitivity]:checked").value,
     still_alert_hours: Number((form.querySelector("[name=still_alert_hours]:checked") || {}).value ?? 3),
     bed_alert_min: Number((form.querySelector("[name=bed_alert_min]:checked") || {}).value ?? 0),
     voice_checkin: form.voice_checkin.checked,
+    voice: $("voice-pick").hidden ? undefined : (form.querySelector("[name=voice]:checked") || {}).value,
+    escalate_after_sec: Number(form.escalate_after_sec.value),
     ...Object.fromEntries(SOS_FIELDS.map((k) => [k, form[k].value])),
-    ...(HOME ? {} : { place_name: form.place_name.value, escalate_after_sec: Number(form.escalate_after_sec.value) }),
   };
+  const body = Object.fromEntries(Object.entries(all).filter(([k]) => editable(k) || (k === "voice" && SETTABLE.has(k))));
   form.querySelectorAll("[data-err]").forEach((x) => (x.textContent = ""));
   const st = $("save-state");
   st.textContent = "Saving…"; st.dataset.s = "busy";
@@ -2243,16 +2304,43 @@ function unlockAudio() {
   if (audio.state === "suspended") audio.resume();
   S.soundUnlocked = true; syncSound();
 }
-function tone(f, start, len, vol = 0.35) {
+function tone(f, start, len, vol = 0.35, type = "triangle") {
   const o = audio.createOscillator(), g = audio.createGain();
-  o.type = "triangle"; o.frequency.value = f;
+  o.type = type; o.frequency.value = f;
   g.gain.setValueAtTime(0.0001, start); g.gain.exponentialRampToValueAtTime(vol, start + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, start + len);
   o.connect(g).connect(audio.destination); o.start(start); o.stop(start + len + 0.02);
 }
-function chime() { if (!audio) return; const t = audio.currentTime; [[880, 0], [660, .28], [880, .56], [660, .84]].forEach(([f, dt]) => tone(f, t + dt, .25)); }
+function bell(f, start, len) {
+  [[1, .22], [2.76, .06], [5.4, .025]].forEach(([k, vol]) => tone(f * k, start, len / k ** .5, vol, "sine"));
+}
+function sweep(start, from, to, len, vol = 0.22) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = "sawtooth"; o.frequency.setValueAtTime(from, start); o.frequency.exponentialRampToValueAtTime(to, start + len);
+  const lp = audio.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2200;
+  g.gain.setValueAtTime(0.0001, start); g.gain.exponentialRampToValueAtTime(vol, start + 0.05); g.gain.setValueAtTime(vol, start + len - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+  o.connect(lp).connect(g).connect(audio.destination); o.start(start); o.stop(start + len + 0.02);
+}
+const ALARMS = {
+  chime: { name: "Chime", sound: "Two notes, the usual", every: 3500, play: (t) => [[880, 0], [660, .28], [880, .56], [660, .84]].forEach(([f, dt]) => tone(f, t + dt, .25)) },
+  bells: { name: "Bells", sound: "Soft and bright", every: 4000, play: (t) => [[1047, 0], [1319, .24], [1568, .48]].forEach(([f, dt]) => bell(f, t + dt, 1.6)) },
+  marimba: { name: "Marimba", sound: "Warm and wooden", every: 3500, play: (t) => [[523, 0], [659, .15], [784, .3], [1047, .45], [784, .75], [1047, .9]].forEach(([f, dt]) => tone(f, t + dt, .32, .4, "sine")) },
+  pulse: { name: "Pulse", sound: "Quick beeps, like a monitor", every: 2500, play: (t) => [0, .2, .4].forEach((dt) => tone(988, t + dt, .13, .3, "sine")) },
+  rising: { name: "Rising", sound: "Climbs, hard to miss", every: 3000, play: (t) => { sweep(t, 520, 1100, .9); sweep(t + 1.05, 520, 1100, .9); } },
+  urgent: { name: "Urgent", sound: "Two tones, the loudest", every: 2600, play: (t) => [0, .42, .84, 1.26].forEach((dt, i) => tone(i % 2 ? 740 : 988, t + dt, .38, .16, "square")) },
+};
+function alarmKind() { try { const k = localStorage.getItem("fg-alarm"); return ALARMS[k] ? k : "chime"; } catch (e) { return "chime"; } }
+function chime(kind = alarmKind()) { if (!audio) return; ALARMS[kind].play(audio.currentTime + 0.02); }
 function beep(f, len) { if (audio && S.soundUnlocked) tone(f, audio.currentTime, len, 0.2); }
 function soundOn() { try { return localStorage.getItem("fg-sound") !== "off"; } catch (e) { return true; } }
-function startAlarm() { stopAlarm(); if (!soundOn() || !S.soundUnlocked) return; chime(); alarmTimer = setInterval(chime, 3500); }
+function startAlarm() { stopAlarm(); if (!soundOn() || !S.soundUnlocked) return; chime(); alarmTimer = setInterval(chime, ALARMS[alarmKind()].every); }
+$("alarm-choice").innerHTML = Object.entries(ALARMS).map(([k, a]) => `<label><input type="radio" name="alarm_sound" value="${k}"${k === alarmKind() ? " checked" : ""}><span><b>${a.name}</b>${a.sound}</span></label>`).join("");
+$("alarm-choice").addEventListener("change", (e) => {
+  const k = e.target.value; if (!ALARMS[k]) return;
+  try { localStorage.setItem("fg-alarm", k); } catch (err) { }
+  unlockAudio(); chime(k);
+  if (S.alarm && alarmTimer) startAlarm();
+  toast(`Alarm sound: ${ALARMS[k].name}`);
+});
 function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; }
 function syncSound() {
   const btn = $("sound-btn"), on = soundOn(), live = on && S.soundUnlocked;
@@ -2263,7 +2351,7 @@ function syncSound() {
   $("sound-local").checked = on;
 }
 function setSound(on) {
-  try { localStorage.setItem("fg-sound", on ? "on" : "off"); } catch (e) { /* storage blocked: stays on */ }
+  try { localStorage.setItem("fg-sound", on ? "on" : "off"); } catch (e) { }
   if (on) { unlockAudio(); chime(); if (S.alarm) startAlarm(); } else stopAlarm();
   syncSound(); toast(on ? "Alert sound is on for this device" : "Alert sound is off for this device");
 }
@@ -2275,7 +2363,7 @@ $("sound-local").addEventListener("change", (e) => setSound(e.target.checked));
 document.addEventListener("pointerdown", () => { if (soundOn() && !S.soundUnlocked) { unlockAudio(); if (S.alarm) startAlarm(); } }, { once: true });
 function notify(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  try { new Notification(title, { body, requireInteraction: true, tag: "kinemera" }); } catch (e) { /* ignore */ }
+  try { new Notification(title, { body, requireInteraction: true, tag: "kinemera" }); } catch (e) { }
 }
 function renderNotifyState() {
   const el = $("notify-state"), btn = $("notify-btn");
@@ -2326,7 +2414,7 @@ async function setDuty(on) {
     }
     renderDuty(); renderCare(true);
     toast(on ? "You're on duty. Fall alerts come to you." : "You're off duty. You're only alerted if no one on duty responds.");
-    if (on) showShift(); else try { localStorage.setItem(`kinemera.offDuty.${ME.id}`, Date.now() / 1000); } catch (e) { /* private mode */ }
+    if (on) showShift(); else try { localStorage.setItem(`kinemera.offDuty.${ME.id}`, Date.now() / 1000); } catch (e) { }
   } catch (err) { toast(err.message, "err"); renderDuty(); }
 }
 $("me-duty").addEventListener("change", (e) => setDuty(e.target.checked));
@@ -2343,7 +2431,7 @@ function renderNotices() {
   const html = list.map((n) => `<div class="notice" data-kind="${n.kind}"><span class="notice-icon"><svg>${use(n.kind === "bed" ? "i-bed" : "i-clock")}</svg></span>
     <span class="notice-text"><b>${noticeTitle(n)}</b><small>${esc(noticeText(n))}</small></span>
     ${canCheck() ? `<button class="btn btn-quiet btn-sm" type="button" data-notice="${n.id}">Mark as checked</button>` : ""}</div>`).join("");
-  if ($("care-notices").innerHTML !== html) $("care-notices").innerHTML = html;      // only when the words change, so a tap isn't interrupted
+  if ($("care-notices").innerHTML !== html) $("care-notices").innerHTML = html;
 }
 $("care-notices").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-notice]"); if (!b) return;
@@ -2375,7 +2463,7 @@ function renderCare(force) {
       <span class="who"><b>${esc(p.name)}${p.id === ME.id ? " (you)" : ""}</b><small>${esc(p.relationship || ROLE_WORD.family)}</small></span>
       ${p.phone && p.id !== ME.id ? `<a class="icon-btn call" href="tel:${esc(p.phone.replace(/[^+\d]/g, ""))}" title="Call ${esc(p.phone)}" aria-label="Call ${esc(p.name)}"><svg>${use("i-call")}</svg></a>` : ""}</li>`).join("")
       + (all.length > 5 ? `<li class="nobody"><span class="who"><small>and ${all.length - 5} more</small></span></li>` : "")
-      : `<li class="nobody"><span class="avatar off">–</span><span class="who"><b>Only you so far</b><small>${can("invite") ? `<a href="#/people" class="link" data-invite-link>Invite the family</a> so they're alerted too.` : "Ask whoever set Kinemera up to invite more of the family."}</small></span></li>`;
+      : `<li class="nobody"><span class="avatar off">–</span><span class="who"><b>Only you so far</b><small>${can("invite") ? `<a href="#/users" class="link" data-invite-link>Invite the family</a> so they're alerted too.` : "Ask whoever set Kinemera up to invite more of the family."}</small></span></li>`;
   } else
   $("duty-list").innerHTML = c.on_duty.length ? c.on_duty.map((p) => `<li><span class="avatar">${esc(initials(p.name))}</span>
       <span class="who"><b>${esc(p.name)}${p.id === ME.id ? " (you)" : ""}</b><small>${esc(p.relationship || "Caregiver")}, on duty</small></span>
@@ -2431,11 +2519,15 @@ function renderRequests() {
   $("requests-title").textContent = can("care_write") ? `Waiting for a reply (${list.length})` : "Your request";
   $("request-list").innerHTML = list.map((r) => `<li data-id="${r.id}">
       <p><b>${can("care_write") ? esc(r.author) : "You"}</b> asked ${ago(r.ts)}${r.text ? `: “${esc(r.text)}”` : ""}</p>
-      ${can("care_write") ? `<form class="reply" data-id="${r.id}"><input maxlength="600" placeholder="Your reply, e.g. Checked, ${who() ? esc(who()) + " is" : "they're"} resting" aria-label="Reply to ${esc(r.author)}"><button class="btn btn-primary btn-sm" type="submit">Reply</button></form>` : `<p class="muted">The caregiver on duty will reply here.</p>`}</li>`).join("");
+      ${can("care_write") ? `<form class="reply" data-id="${r.id}"><input maxlength="600" placeholder="Your reply, e.g. Checked, ${who() ? esc(who()) + " is" : "they're"} resting" aria-label="Reply to ${esc(r.author)}"><button class="btn btn-primary btn-sm" type="submit" disabled>Reply</button></form>` : `<p class="muted">The caregiver on duty will reply here.</p>`}</li>`).join("");
 }
+$("request-list").addEventListener("input", (e) => {
+  const f = e.target.closest(".reply"); if (f) f.querySelector("button").disabled = !e.target.value.trim();
+});
 $("request-list").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const f = e.target.closest(".reply"), text = f.querySelector("input").value;
+  const f = e.target.closest(".reply"), text = f.querySelector("input").value.trim();
+  if (!text) return f.querySelector("input").focus();
   try { await post(`/api/care/${f.dataset.id}/done`, { text }); toast("Reply sent"); renderCareSoon(); } catch (err) { toast(err.message, "err"); }
 });
 function renderTeam() {
@@ -2499,7 +2591,9 @@ $("composer-kind").addEventListener("click", (e) => {
   $("composer-btn").textContent = CL.kind === "checkin" ? "Post check-in" : "Post note";
   $("composer-text").setAttribute("aria-label", CL.kind === "checkin" ? "Check-in message" : "Note");
   $("composer-text").placeholder = composerHint();
+  composerSync();
 });
+const composerSync = needsText($("composer").querySelector("[type=submit]"), $("composer-text"), () => CL.kind === "note");
 function composerHint() {
   return CL.kind !== "checkin" ? "Anything the next person should know" : `How ${who() ? "is " + who() : "are they"} doing? e.g. Had lunch, watching TV`;
 }
@@ -2507,13 +2601,14 @@ $("composer-quick").addEventListener("click", (e) => {
   const b = e.target.closest(".pill"); if (!b) return;
   const t = $("composer-text");
   t.value = t.value.trim() ? `${t.value.trim().replace(/\.$/, "")}. ${b.textContent}.` : `${b.textContent}.`;
-  t.focus();
+  t.focus(); composerSync();
 });
 $("composer").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (CL.kind === "note" && !$("composer-text").value.trim()) return $("composer-text").focus();
   try {
     await post("/api/care", { kind: CL.kind, text: $("composer-text").value });
-    $("composer-text").value = "";
+    $("composer-text").value = ""; composerSync();
     toast(CL.kind === "checkin" ? "Check-in posted" : "Note posted");
     renderCareSoon();
   } catch (err) { toast(err.message, "err"); $("composer-text").focus(); }
@@ -2526,10 +2621,12 @@ function renderEventNotes(e) {
   $("inc-note-list").innerHTML = notes.length ? notes.map((n) => `<li><span class="avatar">${esc(initials(n.author))}</span><div><p><b>${esc(n.author)}</b><time>${dayLabel(n.ts)}, ${hm(n.ts)}</time></p><p>${esc(n.text)}</p></div></li>`).join("")
     : `<li class="muted">No notes yet. Say what you found, so the family and the next shift know.</li>`;
 }
+const incNoteSync = needsText($("inc-note-form").querySelector("[type=submit]"), $("inc-note-text"));
 $("inc-note-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const t = $("inc-note-text");
-  try { await post(`/api/events/${E.sel}/note`, { text: t.value }); t.value = ""; toast("Note added"); S.focusEvent = E.sel; loadEvents(); }
+  if (!t.value.trim()) return t.focus();
+  try { await post(`/api/events/${E.sel}/note`, { text: t.value }); t.value = ""; incNoteSync(); toast("Note added"); S.focusEvent = E.sel; loadEvents(); }
   catch (err) { toast(err.message, "err"); t.focus(); }
 });
 
@@ -2541,7 +2638,7 @@ async function loadPeople() {
   INV.open = invites;
   loadHomes();
   $("people-intro").textContent = HOME ? "Everyone here is alerted the moment a fall is detected. Invite the family so they can sign in on their own phones."
-    : "Who can sign in, and what each of them can see and do. Invite people so they choose their own password.";
+    : "Who can sign in, and what each of them can see and do. Invite new users so they choose their own password.";
   renderWelcome(list, invites);
   $("people-list").innerHTML = invites.map((i) => `<li class="person is-invite"><div class="invite-row">
       <span class="avatar off"><svg>${use("i-send")}</svg></span>
@@ -2631,8 +2728,8 @@ $("person-panel").addEventListener("close", () => {
   const back = (id && $("people-list").querySelector(`[data-id="${id}"]`)) || (P.from && P.from.isConnected ? P.from : $("add-person"));
   back.focus({ preventScroll: true });
 });
-$("person-panel").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // a tap on the dimmed background
-document.querySelectorAll("dialog.invite-dlg").forEach((d) => d.addEventListener("keydown", (e) => {     // Tab goes round inside the pop-up
+$("person-panel").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+document.querySelectorAll("dialog.invite-dlg").forEach((d) => d.addEventListener("keydown", (e) => {
   if (e.key !== "Tab") return;
   const f = [...d.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex='0']")].filter((x) => x.offsetParent && !x.disabled);
   if (!f.length) return;
@@ -2735,7 +2832,7 @@ async function cancelInvite(id) {
   try { await post(`/api/invites/${id}`, {}, "DELETE"); toast("Invite cancelled. The code won't work any more."); }
   catch (err) { toast(err.message, "err"); }
   INV.open = INV.open.filter((i) => i.id !== id); renderOpenInvites();
-  if (S.view === "people") loadPeople();
+  if (S.view === "users") loadPeople();
 }
 function inviteMessage(i) {
   const person = who() || "them", first = i.name ? firstName(i.name) : "";
@@ -2781,20 +2878,20 @@ invf.addEventListener("submit", async (e) => {
     INV.open = [i, ...INV.open];
     showInvite(i);
     loadGuide();
-    if (S.view === "people") loadPeople();
+    if (S.view === "users") loadPeople();
   } catch (err) { fieldErrors(invf, err); invf.querySelector("[data-err]:not(:empty)")?.closest(".field")?.querySelector("input")?.focus(); }
 });
 document.querySelectorAll("[data-invite]").forEach((b) => b.addEventListener("click", openInviteDlg));
-document.addEventListener("click", (e) => {     // Home's "Invite the family": the invite sheet, for those without the People page
+document.addEventListener("click", (e) => {
   if (!e.target.closest("[data-invite-link]") || can("manage_users")) return;
   e.preventDefault(); openInviteDlg();
 });
 $("inv-copy").addEventListener("click", () => copyText($("inv-link").value, $("inv-link")));
 $("inv-copy-msg").addEventListener("click", () => INV.last && copyText(shareText(INV.last)));
-$("inv-share").addEventListener("click", async () => { try { await navigator.share({ title: "Kinemera", text: shareText(INV.last) }); } catch (e) { /* closed */ } });
+$("inv-share").addEventListener("click", async () => { try { await navigator.share({ title: "Kinemera", text: shareText(INV.last) }); } catch (e) { } });
 $("inv-again").addEventListener("click", openInviteDlg);
 $("inv-done").addEventListener("click", () => dlg.close());
-dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });     // click outside the card closes it
+dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
 const HUB_ADMIN = ME.role === "admin" && !ME.home_id && !HOME;
 const HOMES = { list: [] };
 async function loadHomes() {
@@ -2849,15 +2946,15 @@ $("home-list").addEventListener("click", async (e) => {
     if (u) openPerson(u);
   }
 });
-socket.on("homes", () => { if (S.view === "people") loadHomes(); });
+socket.on("homes", () => { if (S.view === "users") loadHomes(); });
 socket.on("people", (m) => {
   if (m.joined) toast(`${m.joined} just joined`);
-  if (S.view === "people") loadPeople();
+  if (S.view === "users") loadPeople();
   loadGuide();
   INV.open = INV.open.filter((i) => !(i.name && i.name === m.joined));
   if (dlg.open && !$("invite-form").hidden) renderOpenInvites();
 });
-function renderWelcome(list, invites) {      // no one else yet: Ember's empty state, with the way to invite them
+function renderWelcome(list, invites) {
   const card = $("welcome-card");
   if (list.length > 1 || (invites || []).length) { card.hidden = true; return; }
   card.hidden = false;
@@ -2868,7 +2965,6 @@ function renderWelcome(list, invites) {      // no one else yet: Ember's empty s
   $("welcome-invite").addEventListener("click", openInviteDlg);
 }
 
-// The guided setup's steps, in the words the person setting it up reads. The setup screens themselves are in guide.js.
 const SETUP_STEPS = {
   box: { clip: "00-box", title: "What's in the box",
     text: () => "The hub, the thermal sensor with its wall plate, the motion sensor with its clip, two power adapters and the setup card. You'll also need your phone and your home Wi-Fi." },
@@ -2879,11 +2975,11 @@ const SETUP_STEPS = {
   sensor: { clip: "03-mount", title: "Put up the thermal sensor",
     text: () => `High in a corner of the room ${who() ? esc(who()) + " spends" : "they spend"} the day in, pointing into the room. Then plug its cable into the hub.` },
   aim: { clip: "04-aim", title: "Check what it sees",
-    text: () => "Walk to the middle of the room and stand still for a moment. Your whole body should fit in the heat view, from head to feet." },
+    text: () => "Walk to the middle of the room and stand still for a moment. Your whole body should fit in the thermal view, from head to feet." },
   motion: { clip: "05-motion", title: "Clip on the motion sensor",
     text: () => "Clipped at the waist, where it feels a fall most clearly. Small and light enough to forget it's there. Give it a gentle shake to check it." },
   zones: { clip: "06-zones", title: "Mark the bed and sofa",
-    text: () => "Drag a box round each one on the heat view, so lying down to rest there is never taken for a fall." },
+    text: () => "Drag a box round each one on the thermal view, so lying down to rest there is never taken for a fall." },
   emergency: { clip: "07-details", title: "Add the emergency details",
     text: () => "Where help should come, and what an ambulance crew will ask. Whoever responds to an alert sees it, with the number to call." },
   family: { clip: "08-invite", title: "Invite the family",
@@ -2897,9 +2993,8 @@ const SETUP_STEPS = {
       : "The caregivers on duty are alerted, marked as a test. Ask one of them to answer it with “I'm on it” on their phone." },
 };
 
-// The compact list on Home: the setup steps still to do. Each one opens the guided setup at that step.
 const G = { setup: null, hidden: false, key: `kinemera-guide-${ME.id}` };
-try { G.hidden = localStorage.getItem(G.key) === "hidden"; } catch (e) { /* storage blocked */ }
+try { G.hidden = localStorage.getItem(G.key) === "hidden"; } catch (e) { }
 const OPEN_ALERT = ["verifying", "confirmed", "responding"];
 async function loadGuide() {
   if (!can("configure")) return;
@@ -2909,7 +3004,7 @@ async function loadGuide() {
   renderGuide();
   if (typeof setupProgress === "function") setupProgress(p);
 }
-async function openSetup(step) {        // into the guided setup: at this step, or where they left off
+async function openSetup(step) {
   $("me-menu").open = false;
   if (step || G.setup?.finished) {
     const p = await post("/api/guide/setup", { reopen: !!G.setup?.finished, go: step || undefined }).catch(() => null);
@@ -2918,7 +3013,7 @@ async function openSetup(step) {        // into the guided setup: at this step, 
   if (location.hash === "#/setup" && typeof onView === "function") onView("setup"); else location.hash = "#/setup";
 }
 function renderGuide(state = G.state) {
-  const after = G.state !== state && OPEN_ALERT.includes(G.state);   // e.g. a test alert ended
+  const after = G.state !== state && OPEN_ALERT.includes(G.state);
   G.state = state;
   if (after) loadGuide();
   const box = $("guide"), menu = $("me-guide"), p = G.setup;
@@ -2944,24 +3039,24 @@ $("guide").addEventListener("click", (e) => {
   const b = e.target.closest("[data-g]");
   if (!b) return;
   const k = b.dataset.g, p = G.setup;
-  if (k === "hide") { G.hidden = true; try { localStorage.setItem(G.key, "hidden"); } catch (err) { /* ignore */ } renderGuide(); return; }
+  if (k === "hide") { G.hidden = true; try { localStorage.setItem(G.key, "hidden"); } catch (err) { } renderGuide(); return; }
   if (k === "go") return openSetup(p.steps.find((s) => !p.done.includes(s) && !p.skipped.includes(s)) || p.steps.find((s) => !p.done.includes(s)));
   openSetup(k);
 });
 $("me-guide").addEventListener("click", () => {
   G.hidden = false;
-  try { localStorage.removeItem(G.key); } catch (e) { /* ignore */ }
+  try { localStorage.removeItem(G.key); } catch (e) { }
   openSetup();
 });
 loadGuide();
 
-const af = $("account-form");
+const af = $("account-form"), pwCheck = PasswordCheck.attach(af.new, $("pw-rules"));
 function loadAccount() {
   af.name.value = ME.name; af.phone.value = ME.phone || ""; af.email.value = ME.email || "";
   af.current.value = af.new.value = "";
   af.querySelectorAll("[data-err]").forEach((x) => (x.textContent = ""));
   $("phone-help").textContent = HOME ? "Shown to the rest of the family on the alert screen, so they can call you."
-    : !LIVE ? "Shown to the care team, so they can reach you if something happens." : "Shown to the family and on the alert screen, so people know who to call.";
+    : !LIVE ? "Shown to the care team, so they can reach you if something happens." : "Shown to the family and on the alert screen, so whoever responds knows who to call.";
   accountDirty();
 }
 const detailsChanged = () => af.name.value !== ME.name || af.phone.value !== (ME.phone || "") || af.email.value !== (ME.email || "");
@@ -2969,17 +3064,18 @@ function accountDirty() {
   const changed = detailsChanged();
   $("details-save").disabled = !changed; $("details-dirty").hidden = !changed;
   $("pw-save").disabled = !(af.current.value && af.new.value);
-  const v = af.new.value, rules = $("pw-rules");                 // the same password rules as sign-up, ticked off while they type
-  rules.querySelector('[data-rule="len"]').dataset.ok = v.length >= 8;
-  rules.querySelector('[data-rule="mix"]').dataset.ok = !!v && !/^\d+$/.test(v) && !/^\p{L}+$/u.test(v);
-  rules.classList.remove("missed");
+  pwCheck();
+  $("pw-rules").classList.remove("missed");
 }
 af.addEventListener("input", accountDirty);
+for (const f of [af, pf]) f.addEventListener("input", (e) => {
+  const err = e.target.closest(".field")?.querySelector("[data-err]"); if (err) err.textContent = "";
+});
 af.querySelectorAll(".pw-show").forEach((b) => b.addEventListener("click", () => {
   const i = b.previousElementSibling, show = i.type === "password";
   i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", show ? "Hide password" : "Show password");
 }));
-async function busy(btn, fn) {                                   // a save button can't be pressed twice while it works
+async function busy(btn, fn) {
   btn.disabled = true; btn.setAttribute("aria-busy", "true");
   try { await fn(); } finally { btn.removeAttribute("aria-busy"); accountDirty(); }
 }
@@ -3002,14 +3098,18 @@ $("pw-save").addEventListener("click", () => busy($("pw-save"), async () => {
   af.querySelectorAll("[data-err]").forEach((x) => (x.textContent = ""));
   try { await post("/api/me/password", { current: af.current.value, new: af.new.value }); af.current.value = af.new.value = ""; toast("Password changed. Other devices are signed out."); }
   catch (err) {
-    if (err.errors?.new && $("pw-rules").querySelector('[data-ok="false"]')) { $("pw-rules").classList.add("missed"); delete err.errors.new; af.new.focus(); }   // the rule it breaks turns red
+    if (err.errors?.new && $("pw-rules").querySelector('[data-ok="false"]')) { $("pw-rules").classList.add("missed"); delete err.errors.new; af.new.focus(); }
     fieldErrors(af, err);
   }
 }));
 
 
 const M = { data: null, img: null };
-const MODEL_NAME = { cnn3d: "3D-CNN fusion", cnn_lstm: "CNN + LSTM fusion", random_forest: "Random Forest" };
+const MODEL_NAME = { cnn3d: "3D-CNN fusion", cnn_lstm: "CNN + LSTM fusion", cnn_gru: "CNN + GRU fusion", transformer: "Transformer fusion", random_forest: "Random Forest" };
+function balanceCards(grid, min = 280, gap = 16) {
+  const n = grid.children.length, fit = Math.max(1, Math.floor((grid.clientWidth + gap) / (min + gap)));
+  grid.style.setProperty("--cols", n ? Math.ceil(n / Math.ceil(n / Math.min(fit, n))) : 1);
+}
 const pct = (v) => v == null || isNaN(v) ? "–" : v > 0.99 && v < 1 ? `${(v * 100).toFixed(1)}%` : `${Math.round(v * 100)}%`;
 async function loadModels() {
   const d = await fetch("/api/models").then((r) => r.json()).catch(() => null);
@@ -3032,6 +3132,7 @@ async function loadModels() {
       <p class="model-foot">${k.size_kb != null ? `${k.size_kb >= 1024 ? (k.size_kb / 1024).toFixed(1) + " MB" : Math.round(k.size_kb) + " KB"}, ` : ""}trained ${m.trained_at ? ago(m.trained_at) : ""}</p>
     </article>`;
   }).join("") : `<p class="muted">No trained models yet. Run <code>python -m model.compare</code>.</p>`;
+  balanceCards($("model-cards"));
   const first = d.models.find((m) => m.name === act) || d.models[0];
   $("ai-test-note").textContent = first ? `Scores on ${first.test_people?.length || "the"} test people the models never trained on${first.test_is_synthetic ? " (synthetic data: a pipeline check, not real-world results)" : ""}.` : "";
   const imgs = d.images.slice().sort((a, b) => (a === "comparison.png" ? -1 : b === "comparison.png" ? 1 : a.localeCompare(b)));
@@ -3059,6 +3160,7 @@ function showImg(f) {
     : "Rows are what really happened, columns are what the model said. The diagonal is right; everything else is a mix-up.";
 }
 $("ai-img-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-img]"); if (b) showImg(b.dataset.img); });
+new ResizeObserver(() => balanceCards($("model-cards"))).observe($("model-cards"));
 $("model-cards").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-use]"); if (!b) return;
   b.disabled = true; b.textContent = "Loading…";
@@ -3090,8 +3192,8 @@ function renderAI() {
   $("ai-big").dataset.hot = fp != null && fp >= thr ? "1" : "0";
   const ev = ai.evidence || {};
   $("ai-big-label").textContent = !ai.ready ? (ai.error || "No trained model found") : fp == null ? "Waiting for sensor data"
-    : fp >= thr && ai.blocked_recently ? "Above the threshold, but the sensors disagree (no jolt, not on the floor), so no alarm"
-    : fp >= thr ? "Above the threshold: a fall check starts if the sensors agree" : `Below the ${pct(thr)} threshold`;
+    : fp >= thr && ai.blocked_recently ? "Above the threshold, but the thermal sensor doesn't see them on the floor, so no alarm"
+    : fp >= thr ? "Above the threshold: a fall check starts if the thermal sensor sees them on the floor" : `Below the ${pct(thr)} threshold`;
   $("ai-evidence").innerHTML = `<span data-on="${ev.jolt ? 1 : 0}">Phone jolt ${ev.imu ? `${ev.peak ?? 0} m/s²` : "no data"}</span>`
     + `<span data-on="${ev.low ? 1 : 0}">Thermal posture: ${esc(POSTURE_WORD[ev.posture] || "–")}</span>`;
   const probs = ai.probs || {};
@@ -3126,7 +3228,7 @@ function setFocus(on) {
   try {
     if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-  } catch (e) { /* fullscreen not allowed here */ }
+  } catch (e) { }
   requestAnimationFrame(() => { resizeCanvases(); fitAll(); });
 }
 $("focus-btn").addEventListener("click", () => setFocus(!document.body.classList.contains("focus")));
@@ -3156,9 +3258,9 @@ function cmdItems() {
   if (can("duty")) add("Do", onDutyNow() ? "Go off duty" : "Go on duty", "i-users", () => setDuty(!onDutyNow()));
   if (can("care_write")) add("Do", "Write a check-in", "i-heart", () => { location.hash = "#/care"; setTimeout(() => $("composer-text").focus(), 250); });
   if (can("invite")) add("Do", "Invite someone", "i-send", openInviteDlg);
-  if (can("manage_users")) add("Do", "Add an account", "i-key", () => { location.hash = "#/people"; setTimeout(() => openPerson(null), 250); });
+  if (can("manage_users")) add("Do", "Add an account", "i-key", () => { location.hash = "#/users"; setTimeout(() => openPerson(null), 250); });
   if (["respond", "family_alerts"].some(can)) add("Do", soundOn() ? "Turn the alert sound off on this device" : "Turn the alert sound on on this device", soundOn() ? "i-bell-off" : "i-bell", () => setSound(!soundOn()));
-  if (can("monitor")) add("Do", "Focus view", "i-expand", () => { location.hash = "#/monitor"; setFocus(true); }, "Just the heat view, full screen");
+  if (can("monitor")) add("Do", "Focus view", "i-expand", () => { location.hash = "#/monitor"; setFocus(true); }, "Just the thermal view, full screen");
   const pref = document.documentElement.dataset.pref || "auto";
   [["light", "Use the light appearance"], ["dark", "Use the dark appearance"], ["auto", "Match this device's appearance"]].forEach(([t, l]) => {
     if (t !== pref) add("Do", l, "i-settings", () => $("theme-pick").querySelector(`[data-theme="${t}"]`).click());
@@ -3169,7 +3271,7 @@ function cmdItems() {
     seen.add(p.id);
     add("Call", `Call ${p.name}`, "i-call", () => (location.href = `tel:${p.phone.replace(/[^+\d]/g, "")}`), [p.relationship, p.phone].filter(Boolean).join(" · "));
   });
-  (CK.people || []).forEach((u) => add("People", u.name, "i-users", () => { location.hash = "#/people"; setTimeout(() => openPerson(P.users.find((x) => x.id === u.id) || u), 300); },
+  (CK.people || []).forEach((u) => add("Users", u.name, "i-users", () => { location.hash = "#/users"; setTimeout(() => openPerson(P.users.find((x) => x.id === u.id) || u), 300); },
     [ROLE_WORD[u.role], u.relationship].filter(Boolean).join(" · ")));
   ((S.status && S.status.recent) || []).forEach((e) => add("Recent events", eventKind(e).title, "i-events", () => (location.hash = `#/events/${e.id}`), `${dayLabel(e.ts)}, ${hm(e.ts)}`));
   return out;
@@ -3230,7 +3332,7 @@ document.addEventListener("keydown", (e) => {
 
 async function showShift() {
   let since = 0;
-  try { since = Number(localStorage.getItem(`kinemera.offDuty.${ME.id}`)) || 0; } catch (e) { /* private mode */ }
+  try { since = Number(localStorage.getItem(`kinemera.offDuty.${ME.id}`)) || 0; } catch (e) { }
   const now = Date.now() / 1000;
   if (!since || now - since > 7 * 86400) since = now - 12 * 3600;
   const [events, care] = await Promise.all([fetch("/api/events?kind=all").then((r) => (r.ok ? r.json() : [])).catch(() => []),

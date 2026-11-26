@@ -1,6 +1,4 @@
 "use strict";
-// The guided setup (#/setup), Help (#/help) and Ember, the guide character: its tips and the first-sign-in welcome.
-// Loaded after app.js, and uses its helpers. Ember is for learning, so it never shows while an alert is open.
 
 const MEDIA = "/static/media/setup/";
 const clipUrl = (c) => `${MEDIA}clips/setup-${c}.mp4`, posterUrl = (c) => `${MEDIA}posters/setup-${c}.jpg`;
@@ -8,14 +6,13 @@ const FRIDGE = `${MEDIA}kinemera-when-the-alarm-goes-off.pdf`, QUICK = `${MEDIA}
 const ALERT_LOOKS = ["verifying", "confirmed", "responding", "news"];
 const alertOpen = () => ALERT_LOOKS.includes(document.body.dataset.alert) || !$("sheet").hidden;
 
-// ---------------------------------------------------------------- Ember
 
 const ember = {
   img(mood, w = 56) { return `<span class="ember-art" aria-hidden="true"><img src="${EMBER_URL(mood)}" alt="" width="${w}" height="${Math.round(w * 1.06)}" data-mood="${mood}"></span>`; },
   mood(el, mood) { const i = el && el.querySelector("img"); if (i && i.dataset.mood !== mood) { i.src = EMBER_URL(mood); i.dataset.mood = mood; } },
   hop(el) { if (!el || reduceMotion) return; el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop"); },
 };
-setInterval(() => {                       // a blink every few seconds, on whichever Ember is on screen
+setInterval(() => {
   if (reduceMotion || document.hidden) return;
   document.querySelectorAll(".ember-art img").forEach((i) => {
     if (!i.offsetParent || !i.dataset.mood || i.dataset.mood === "happy" || i.dataset.mood === "blink") return;
@@ -24,12 +21,11 @@ setInterval(() => {                       // a blink every few seconds, on which
     setTimeout(() => { if (i.dataset.mood === "blink") { i.src = EMBER_URL(back); i.dataset.mood = back; } }, 170);
   });
 }, 4200);
-["open", "happy", "blink", "look-right"].forEach((m) => { const i = new Image(); i.src = EMBER_URL(m); });   // no flicker when the mood changes
+["open", "happy", "blink", "look-right"].forEach((m) => { const i = new Image(); i.src = EMBER_URL(m); });
 
-// ---------------------------------------------------------------- the guided setup
 
 const SU = { p: null, step: null, check: null, since: 0, poll: null, ok: false, sweep: null, borrowed: [], escTimer: null, sosTimer: null, finished: false };
-const FIX_AFTER = 30;              // seconds without success before the fix and "Skip for now" show: a check never blocks forever
+const FIX_AFTER = 30;
 const SKIP_NOW = { zones: "No bed or sofa in view", family: "Skip for now", caregivers: "Skip for now", emergency: "Skip for now" };
 const LIVE_KIND = { sensor: "heat", aim: "heat", motion: "motion", zones: "zones", emergency: "sos", family: "invite", caregivers: "invite", escalation: "escalation", test: "test" };
 
@@ -41,7 +37,7 @@ async function enterSetup() {
 }
 function setupProgress(p) { SU.p = p; }
 
-function borrow(el, into) {         // the real zone drawing and invite sheet, shown inside the step, and put back after
+function borrow(el, into) {
   SU.borrowed.push({ el, parent: el.parentNode, next: el.nextSibling });
   into.append(el);
 }
@@ -75,7 +71,8 @@ function showStep(key) {
       <div class="su-media-ctl"><button class="su-round" type="button" id="su-pause" aria-label="${reduceMotion ? "Play the video" : "Pause the video"}"><svg>${use(reduceMotion ? "i-play" : "i-stop")}</svg></button>
       <button class="su-round" type="button" id="su-sound" aria-pressed="false" aria-label="Hear the narration"><svg>${use("i-volume-x")}</svg></button></div>`
     : `<div class="su-chain">${chainHTML()}</div>`;
-  $("su-screen").innerHTML = `<div class="su-step" data-step="${key}">
+  const watch = s.clip && !kind;
+  $("su-screen").innerHTML = `<div class="su-step${watch ? " su-watch" : ""}" data-step="${key}">
       <div class="su-media">${media}</div>
       <div class="su-main">
         <h2 id="su-title" tabindex="-1">${esc(s.title)}</h2>
@@ -175,7 +172,7 @@ function wireLive(kind) {
   }
 }
 
-function openInline() {              // the invite sheet, open in the page instead of over it
+function openInline() {
   const dlg = $("invite-dlg");
   if (!dlg.open) dlg.show();
   openInviteDlg();
@@ -185,7 +182,7 @@ function openInline() {              // the invite sheet, open in the page inste
     $("inv-title").textContent = "Invite a caregiver";
   }
 }
-$("invite-dlg").addEventListener("close", () => {          // Done or the close button: back to a fresh invite, never an empty step
+$("invite-dlg").addEventListener("close", () => {
   if (SU.returning || !SU.borrowed.some((b) => b.el.id === "invite-dlg")) return;
   setTimeout(openInline, 0);
 });
@@ -213,7 +210,7 @@ function wireSos() {
   f.addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(SU.sosTimer); save(); });
 }
 
-function renderTestAlert() {           // the test alert as it happens, with the same buttons as Home
+function renderTestAlert() {
   const box = $("su-alert"); if (!box || !S.status) return;
   const state = currentState(), e = pendingOutcome(S.status);
   const show = OPEN_ALERT.includes(state) || !!e;
@@ -250,7 +247,7 @@ function applyCheck(c) {
     if (!SU.p.done.includes(key) && key !== "escalation") post("/api/guide/setup", { done: key }).then((p) => { SU.p = p; G.setup = p; }).catch(() => {});
   }
   setNext(c.ok || SU.p.done.includes(key));
-  const send = $("su-test-send");                 // once it's worked, sending another is the quiet option
+  const send = $("su-test-send");
   if (send) { send.classList.toggle("btn-primary", !c.ok); send.classList.toggle("btn-quiet", c.ok); send.lastChild.textContent = c.ok ? "Send another" : "Send a test alert"; }
 }
 function setNext(on) {
@@ -330,7 +327,7 @@ function drawSetup(live) {
   }
   if (SU.step === "zones") drawScope($("zone-canvas"), live, { overlay: false, zones: zonesNow(), draft: Z.draft });
 }
-function drawAim(cv, m) {              // the outline of their body, and the edge it's cut off at
+function drawAim(cv, m) {
   if (!m || !m.features || !m.features.present || !m.features.bbox) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, k = W / (cv.clientWidth || W);
   const [rows, cols] = dims(m), aspect = cols / rows, fw = Math.min(W, H * aspect), fh = fw / aspect, ox = (W - fw) / 2, oy = (H - fh) / 2;
@@ -352,7 +349,6 @@ function setupStatus() {
   if (SU.step === "test") renderTestAlert();
 }
 
-// ---------------------------------------------------------------- Help
 
 const HELP_CLIPS = [["intro", "Before you start"], ["00-box", "What's in the box"], ["01-hub", "Plug in the hub"], ["02-scan", "Scan the setup card"],
   ["03-mount", "Put up the thermal sensor"], ["04-aim", "Check what it sees"], ["05-motion", "Clip on the motion sensor"], ["06-zones", "Mark the bed and sofa"],
@@ -362,7 +358,7 @@ function helpAnswers() {
   const staff = ROLE === "admin" || ROLE === "caregiver", cg = ROLE === "caregiver", fam = !HOME && ROLE === "family";
   const name = who() ? esc(who()) : "them";
   const a = [
-    ["The heat view", "The picture of the room in warm colours. It comes from the thermal sensor, which only sees warmth: a person shows as a bright shape, with no face and no detail. It can't take photos, and nothing that could identify anyone is kept."],
+    ["The thermal view", "The picture of the room in warm colours. It comes from the thermal sensor, which only sees warmth: a person shows as a bright shape, with no face and no detail. It can't take photos, and nothing that could identify anyone is kept."],
     ["Fall check and fall alert", HOME
       ? "A fall check starts when Kinemera notices what might be a fall. It waits a few seconds for them to get back up, and if they do, nobody is disturbed. If they don't, it becomes a fall alert, and everyone in the family is alerted at once."
       : fam ? "A fall check starts when Kinemera notices what might be a fall, and waits a few seconds for them to get back up. If they don't, it becomes a fall alert for the care team, who go and check. You're told straight away if it was a real fall."
@@ -370,7 +366,7 @@ function helpAnswers() {
     !HOME && ["On duty", cg ? "While you're on duty, fall alerts come to you first. Switch it on in your account menu when your shift starts, and off when you leave. If no one on duty answers in time, every caregiver is alerted."
       : ROLE === "admin" ? "Caregivers switch on duty when their shift starts, and fall alerts go to them first. If nobody is on duty, every caregiver is alerted straight away."
       : `The caregivers looking after ${name} right now. A fall alert goes to them first.`],
-    ["Wellbeing notices", `Gentle alerts for things that aren't a fall: no movement for a few hours during the day, or out of bed for a long time at night. ${fam ? "The care team gets them and looks in." : "They go to the same people as a fall alert, without the alarm."}`],
+    ["Wellbeing notices", `Gentle alerts for things that aren't a fall: no movement for a few hours during the day, or out of bed for a long time at night. ${fam ? "The care team gets them and looks in." : "They go to the same users as a fall alert, without the alarm."}`],
     ["Real fall and False alarm", fam ? "What the caregiver found when they checked. If it was a real fall, you're told straight away. A false alarm is only noted in the care log."
       : ROLE === "admin" ? "What the caregiver who responded found. Real fall means they did fall. False alarm means they were fine, for example they sat down quickly. It's kept with each event, for your reports."
       : "After you've checked on them, say what you found. Real fall means they did fall. False alarm means they were fine, for example they sat down quickly. Your answer is kept with the event."],
@@ -389,9 +385,9 @@ function renderHelp() {
       <section class="help-video spot" aria-labelledby="h-video">
         <h3 id="h-video">Setting up a kit</h3>
         <div class="help-player"><video id="help-video" controls playsinline preload="none" poster="${posterUrl("intro")}"><source src="${MEDIA}kinemera-home-setup.mp4" type="video/mp4"></video></div>
-        <p class="help-now" id="help-now">The whole setup, 1:53. Narrated, with captions in the picture.</p>
+        <div class="help-now-row"><p class="help-now" id="help-now">The whole setup, 1:53. Narrated, with captions in the picture.</p>
+          <button class="link" type="button" data-clip="all" id="help-all" hidden>Watch the whole setup</button></div>
         <ol class="help-clips" aria-label="Jump to a step">
-          <li><button type="button" data-clip="all" aria-pressed="true"><img src="${posterUrl("intro")}" alt="" loading="lazy"><span>The whole setup<small>1:53</small></span></button></li>
           ${HELP_CLIPS.map(([c, t]) => `<li><button type="button" data-clip="${c}" aria-pressed="false"><img src="${posterUrl(c)}" alt="" loading="lazy"><span>${esc(t)}</span></button></li>`).join("")}
         </ol>
       </section>
@@ -412,10 +408,11 @@ function renderHelp() {
       ${helpAnswers().map(([q, t]) => `<details class="help-q"><summary>${esc(q)}<svg>${use("i-chevron")}</svg></summary><p>${t}</p></details>`).join("")}
     </section>`;
   const vid = $("help-video");
-  v.querySelector(".help-clips").addEventListener("click", (e) => {
+  v.querySelector(".help-video").addEventListener("click", (e) => {
     const b = e.target.closest("[data-clip]"); if (!b) return;
     const c = b.dataset.clip, all = c === "all";
-    v.querySelectorAll("[data-clip]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    v.querySelectorAll(".help-clips [data-clip]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    $("help-all").hidden = all;
     vid.poster = posterUrl(all ? "intro" : c);
     vid.src = all ? `${MEDIA}kinemera-home-setup.mp4` : clipUrl(c);
     $("help-now").textContent = all ? "The whole setup, 1:53. Narrated, with captions in the picture." : `${b.textContent.trim()}. One short step, narrated.`;
@@ -429,7 +426,6 @@ function renderHelp() {
   });
 }
 
-// ---------------------------------------------------------------- tips and the welcome
 
 const EM = { on: null, tip: null, target: null, asked: "", welcomed: false };
 async function setTips(on) {
@@ -448,7 +444,7 @@ async function emberTip(view) {
   EM.on = r.tips_on; $("tips-on").checked = !!EM.on;
   if (r.paused || alertOpen()) return;
   if (r.welcome && !EM.welcomed) return showWelcome(r.welcome);
-  if (r.tip) setTimeout(() => { if (S.view === view) showTip(r.tip); }, 600);      // after the page has settled
+  if (r.tip) setTimeout(() => { if (S.view === view) showTip(r.tip); }, 600);
 }
 
 function showTip(t) {
@@ -503,20 +499,18 @@ function showWelcome(cards) {
   $("welcome-go").addEventListener("click", () => d.close());
 }
 $("welcome-dlg").addEventListener("close", (e) => {
-  if (e.target.returnValue === "alert") return;          // put away for an alert: shown again afterwards
+  if (e.target.returnValue === "alert") return;
   post("/api/guide/tip", { welcomed: true }).catch(() => {});
   setTimeout(() => emberTip(S.view), 300);
 });
 
 socket.on("status", () => {
-  if (alertOpen()) {                    // Ember steps aside the moment an alert opens
+  if (alertOpen()) {
     hideTip();
     if ($("welcome-dlg").open) { EM.welcomed = false; $("welcome-dlg").close("alert"); }
   }
   if (S.view === "setup") setupStatus();
 });
-
-// ---------------------------------------------------------------- views
 
 function onView(v) {
   hideTip();

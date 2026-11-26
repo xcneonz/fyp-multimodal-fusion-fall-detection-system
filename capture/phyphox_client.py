@@ -11,11 +11,10 @@ class PhyphoxClient:
     def __init__(self, url=PHONE_URL, streams=IMU_STREAMS):
         self.url = url.rstrip("/")
         self.streams = streams
-        self.last_t = {name: None for name in streams}   # phone time of last sample we got
+        self.last_t = {name: None for name in streams}
         self.empty_polls = {name: 0 for name in streams}
-        self.errors = 0
         self.fails_in_a_row = 0
-        self.problem = None          # plain-English reason when data isn't coming in
+        self.problem = None
         self._buffer_names = None
 
     def _get(self, query, timeout=2.0):
@@ -66,7 +65,7 @@ class PhyphoxClient:
         except requests.ConnectionError:
             return self._failed(f"Can't connect to {self.url}. Check the address Phyphox shows and that "
                                 "remote access is still on.")
-        except Exception as e:                       # bad/half reply, odd JSON...
+        except Exception as e:
             return self._failed(f"Unexpected reply from the phone ({type(e).__name__}). Retrying.")
 
         buf = data.get("buffer") or {}
@@ -83,7 +82,7 @@ class PhyphoxClient:
                 have = self.available_buffers()
                 missing = [b for b in [tbuf] + chans if b not in have] if have else [tbuf] + chans
                 if not missing:
-                    continue              # the names exist, this reply was just incomplete
+                    continue
                 problems.append(f"This Phyphox experiment has no {', '.join(missing)}. "
                                 + (f"It has: {', '.join(have[:12])}. Use an experiment with Accelerometer "
                                    "and Gyroscope, or update IMU_STREAMS in config.py." if have else ""))
@@ -114,7 +113,6 @@ class PhyphoxClient:
         return out
 
     def _failed(self, reason):
-        self.errors += 1
         self.fails_in_a_row += 1
         if self.fails_in_a_row >= 3:
             self.problem = reason
@@ -129,10 +127,9 @@ class MockPhyphox:
         self.streams = streams
         self.t0 = time.time()
         self.last = {name: self.t0 for name in streams}
-        self.errors = 0
 
     def _walking(self, ts):
-        return ((ts - self.t0) % 40) < 12      # walk 12 s out of every 40 s
+        return ((ts - self.t0) % 40) < 12
 
     def poll(self):
         out = {}

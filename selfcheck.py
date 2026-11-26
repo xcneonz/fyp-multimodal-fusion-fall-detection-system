@@ -65,7 +65,7 @@ def posture_check():
     room = np.full((24, 32), 24.0)
     stand = room.copy(); stand[4:21, 14:18] = 32
     lie = room.copy(); lie[18:22, 6:26] = 32
-    close = room.copy(); close[0:24, 2:30] = 32          # face right up to the camera
+    close = room.copy(); close[0:24, 2:30] = 32
     got = [thermal_features.extract(f)["posture"] for f in (stand, lie, close)]
     if got != ["upright", "lying", "unclear"]:
         raise RuntimeError(f"expected upright, lying, unclear; got {got}")
@@ -79,7 +79,7 @@ def grid_check():
     from config import ACTIVITY_LABELS
     rng = np.random.default_rng(0)
     big = 24 + rng.normal(0, 0.3, (8, 62, 80)).astype(np.float32)
-    big[:, 10:54, 35:46] += 8                          # the same standing person as the model check, on the finer grid
+    big[:, 10:54, 35:46] += 8
     Xt = to_model_grid(big)
     if Xt.shape != (8, 24, 32):
         raise RuntimeError(f"reduced to {Xt.shape}, expected (8, 24, 32)")
@@ -149,13 +149,13 @@ if __name__ == "__main__":
     for name in ("cnn_lstm", "cnn3d", "random_forest"):
         if name == used:
             check(f"model {name} (the one the dashboard uses)", model_check(name))
-        else:                                    # only in the report's comparison: a problem here is a note, not a failure
+        else:
             try:
                 print(f"note  model {name} (comparison only): {model_check(name)()}")
             except Exception as e:
                 print(f"note  model {name} (comparison only, not used live): {e}")
     check("thermal posture", posture_check)
-    check("80x62 heat sensor reaches the model as 32x24", grid_check)
+    check("80x62 thermal sensor reaches the model as 32x24", grid_check)
     check("fall detector (no false alarms)", detector_check)
     check("webcam", webcam)
     check("phone (optional, only if Phyphox is open)", phone)

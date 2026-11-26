@@ -1,4 +1,4 @@
-"""Runs tests/test_detection.py (fall scenarios on a fake clock), tests/test_wellbeing.py (no movement, out of bed at night), tests/test_thermal_grid.py (the 32x24 and 80x62 thermal sensors), tests/test_recorder.py, tests/test_text.py (the pages' wording and requests), then tests/test_permissions.py and tests/test_guide.py for a care centre and for home use, and tests/test_voice.py (the voice check-in), each in a throwaway installation (data/sites/_test_<mode>) that is deleted afterwards. python tests/run_tests.py"""
+"""Runs tests/test_detection.py (fall scenarios on a fake clock), tests/test_wellbeing.py (no movement, out of bed at night)."""
 import os
 import shutil
 import subprocess
@@ -30,7 +30,7 @@ for mode in ("centre", "home"):
                        env={**os.environ, "KINEMERA_SITE": site, "PYTHONIOENCODING": "utf-8"})
     failed += r.returncode != 0
     shutil.rmtree(folder, ignore_errors=True)
-for mode in ("home", "centre"):                     # the guided setup and Ember's tips, in a fresh installation each
+for mode in ("home", "centre"):
     site = f"_test_guide_{mode}"
     folder = ROOT / "data" / "sites" / site
     shutil.rmtree(folder, ignore_errors=True)
@@ -39,7 +39,7 @@ for mode in ("home", "centre"):                     # the guided setup and Ember
                        env={**os.environ, "KINEMERA_SITE": site, "PYTHONIOENCODING": "utf-8"})
     failed += r.returncode != 0
     shutil.rmtree(folder, ignore_errors=True)
-site = "_test_voice"                               # the voice check-in, with a fake speaker and listener
+site = "_test_voice"
 folder = ROOT / "data" / "sites" / site
 shutil.rmtree(folder, ignore_errors=True)
 print("\n=== voice check-in ===")

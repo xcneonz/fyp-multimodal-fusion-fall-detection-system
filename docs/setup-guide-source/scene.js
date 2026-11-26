@@ -217,7 +217,7 @@ S.intro = { D: 6.5, f(t) {
 } };
 
 S.box = { D: 8.6, f(t) {
-  const items = [["Kinemera hub", hubSVG(240, "#5CC99A", 0)], ["Heat sensor and wall plate", sensorSVG(200)], ["Motion sensor with clip", motionSVG(150)],
+  const items = [["Kinemera hub", hubSVG(240, "#5CC99A", 0)], ["Thermal sensor and wall plate", sensorSVG(200)], ["Motion sensor with clip", motionSVG(150)],
     ["Two power adapters", adapterSVG(190)], ["Setup card", `<div style="transform:scale(.48);transform-origin:50% 50%;width:520px;height:320px;margin:-80px -130px">${setupCard(520)}</div>`]];
   let h = "";
   items.forEach(([name, art], i) => {
@@ -310,7 +310,7 @@ S.mount = { D: 12.8, f(t) {
   </svg>
   <div class="abs" style="left:${860 + sx - 88 + (1 - sIn) * -40}px;top:${sy - 92}px;opacity:${sIn};transform:rotate(${lerp(0, 24, eio(p(t, 1.4, 2)))}deg);transform-origin:20% 50%">${sensorSVG(190, false)}</div>`;
   const tip = `<div class="abs pill" style="left:1260px;top:150px;${rise(pop(t, 9.2))}"><span class="tick" style="background:#9A5B00;font-weight:700;color:#fff;font-size:22px">!</span>Away from heaters and direct sun</div>`;
-  return frame(t, this.D, left(t, 3, "Put up the heat sensor", "High on the wall, about 2 m up, angled down so it sees the floor. Point it at where they sit and sleep, 2 to 3 m away.") + svg + tip + guide(t, 10.2, "Up high sees the whole floor.", this.D));
+  return frame(t, this.D, left(t, 3, "Put up the thermal sensor", "High on the wall, about 2 m up, angled down so it sees the floor. Point it at where they sit and sleep, 2 to 3 m away.") + svg + tip + guide(t, 10.2, "Up high sees the whole floor.", this.D));
 } };
 
 function heatCard(x, y, w, h, id, opt, extra = "", k = 1) {
@@ -366,7 +366,7 @@ S.zones = { D: 10.5, f(t) {
      <div class="abs" style="left:${z[0] * cw + 12}px;top:${z[2] * ch - 56}px;${rise(pop(t, labelAt))}"><span class="pill" style="font-size:22px;padding:10px 18px">${name}</span></div>`;
   const fx = t < 4 ? zb[1] * cw : zs[1] * cw, fy = t < 4 ? zb[3] * ch : zs[3] * ch;
   const fing = (t > .9 && t < 3) || (t > 3.8 && t < 5.9) ? finger(860 + fx, 150 + fy, cl(Math.min(p(t, .9, 1.2) + p(t, 3.8, 4.1) * (t > 3.8), 1 - p(t, 2.7, 3) * (t < 3.8) - p(t, 5.6, 5.9) * (t > 3.8)))) : "";
-  return frame(t, this.D, left(t, 6, "Mark the bed and sofa", "Drag over them on the heat view and give each a name. Lying down there counts as resting, not as a fall.") +
+  return frame(t, this.D, left(t, 6, "Mark the bed and sofa", "Drag over them on the thermal view and give each a name. Lying down there counts as resting, not as a fall.") +
     heatCard(860, 150, W, H, "h-zone", { t, warm: [[18, 29.5, 15.5, 21, .9], [2.5, 11, 16, 21, .6]], people: [{ pose: "lie", x: 24, y: 17.3 }] },
       zone(zb, "Bed", 1.2, 2.8) + zone(zs, "Sofa", 4.1, 5.7), inn(t, .2, .7)) + fing + guide(t, 6.2, "Now I know where they rest.", this.D));
 } };
