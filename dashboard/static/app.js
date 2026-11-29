@@ -298,14 +298,14 @@ function describe(state) {
     Object.assign(d, { icon: "i-pause", kicker: "Paused", title: partial ? "Partly watching" : "Not watching",
       detail: partial ? "The motion sensor isn't sending anything, so impacts can't be felt. The thermal sensor still watches for falls to the floor." : "Nothing from the motion sensor or the thermal sensor.",
       short: partial ? "No motion data. Only falls to the floor can be seen." : "Nothing from either sensor.",
-      actions: `<a class="btn btn-quiet" href="#/devices">Open Devices</a>` });
+      actions: can("devices") ? `<a class="btn btn-quiet" href="#/devices">Open Devices</a>` : "" });
   } else if (state === "recording") {
     const r = s.recording;
     Object.assign(d, { icon: "i-record", kicker: "Fall alerts paused", title: "Recording",
       detail: `Recording “${esc(recordName(r.label))}” for training. Alerts come back as soon as it stops.`,
       short: `“${esc(recordName(r.label))}”. Alerts are paused until it stops.`,
       count: { num: r.elapsed.toFixed(1), label: "seconds recorded" },
-      actions: S.view === "record" ? "" : `<a class="btn btn-quiet" href="#/record">Open recorder</a>` });
+      actions: S.view === "record" || !can("research") ? "" : `<a class="btn btn-quiet" href="#/record">Open recorder</a>` });
   } else if (state === "clear") {
     const act = s.activity.label;
     let detail = act !== "away" ? "Nothing needs your attention."

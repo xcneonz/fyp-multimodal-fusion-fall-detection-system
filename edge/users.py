@@ -22,8 +22,8 @@ CAPS = {
     "caregiver": {"monitor", "incidents", "respond", "false_alarm", "duty", "care_read", "care_write",
                   "incident_notes", "invite", "heat_sensor", "room_settings", "test_alert", "devices"},
     "family_centre": {"incidents", "family_alerts", "care_read", "request_checkin"},
-    "family_home": {"incidents", "respond", "false_alarm", "heat_view"},
-    "family_home_primary": {"incidents", "respond", "false_alarm", "manage_users", "invite", "configure",
+    "family_home": {"monitor", "incidents", "respond", "false_alarm", "heat_view"},
+    "family_home_primary": {"monitor", "incidents", "respond", "false_alarm", "manage_users", "invite", "configure",
                             "devices", "test_alert", "export", "heat_sensor", "heat_view"},
 }
 DEV_CAPS = {"admin": {"research", "false_alarm"}}

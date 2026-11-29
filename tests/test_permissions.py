@@ -213,6 +213,7 @@ if MODE == "centre":
     r = client().post("/api/setup", json={"setup_code": hcode, "care_mode": "home", "name": "Y", "email": "yy1@example.com", "username": "yy1", "password": "kinemera-2026", "person_name": "a", "room_name": "b"}, headers=H)
     ok(r.status_code == 403 and "Aisha" in r.get_json()["error"], "the kit can't be signed up twice, and says who to ask")
     ok(b'window.MODE = "home"' in h.get("/app").data and b'window.MODE = "centre"' in a.get("/app").data, "the app opens in home mode for them, centre mode for the centre")
+    ok(b'data-layout="live"' in h.get("/app").data and "monitor" in hm["caps"], "the home family get the same live view as caregivers")
     ok(code(h, "get", "/api/users") == 403 and code(h, "post", "/api/users", {"username": "zed", "name": "Zed", "role": "family"}) == 403
        and code(h, "post", f"/api/users/{hm['id']}/reset") == 403, "a home kit's main account can't add accounts or reset passwords: only the admin manages accounts")
     ok("aisha" not in [u_["username"] for u_ in a.get("/api/users").get_json()], "the centre's list stays the centre's")
