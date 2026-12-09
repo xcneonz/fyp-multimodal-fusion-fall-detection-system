@@ -53,8 +53,14 @@ def save_clip(eid, frames):
 save_clip(1, [scene(24, 32, (0.2, 0.4, 0.9, 0.55))] * 40)
 save_clip(2, [scene(62, 80, (0.2, 0.4, 0.9, 0.55))] * 40)
 old, new = clips.for_browser(1), clips.for_browser(2)
-ok((old["rows"], old["cols"]) == (24, 32) and len(old["frames"][0]) == 24 * 32, "an old-size 24x32 clip loads, 768 values a frame")
-ok((new["rows"], new["cols"]) == (62, 80) and len(new["frames"][0]) == 62 * 80, "an 80x62 clip loads at 80x62 (4960 values a frame)")
+ok((old["rows"], old["cols"]) == (24, 32) and clips.frames_of(old).shape == (40, 24 * 32), "an old-size 24x32 clip loads, 768 values a frame")
+ok((new["rows"], new["cols"]) == (62, 80) and clips.frames_of(new).shape == (40, 62 * 80), "an 80x62 clip loads at 80x62 (4960 values a frame)")
+ok(np.abs(clips.frames_of(new)[0] - np.round(scene(62, 80, (0.2, 0.4, 0.9, 0.55)).ravel(), 1)).max() < 0.051,
+   "the replay keeps every temperature to a tenth of a degree")
+import json
+ok(len(json.dumps(new)) < 40 * 62 * 80 * 3, "and is sent compactly (about 2.7 bytes a value instead of 5 to 18)")
+save_clip(4, [])
+ok(clips.for_browser(4)["n"] == 0 and clips.frames_of(clips.for_browser(4)).shape[0] == 0, "a clip with no frames (camera busy) loads as empty, not an error")
 ok(clips.thumbnail(2)[1:] == (62, 80) and len(clips.thumbnail(2)[0]) == 4960, "its thumbnail is 80x62 too")
 save_clip(3, [scene(24, 32)] * 20 + [scene(62, 80)] * 20)
 ok(clips.load(3)["thermal_data"].shape == (40, 24, 32), "a clip where the sensor was switched part-way is kept at one size (24x32)")
@@ -150,6 +156,32 @@ ok(watched("big", None)["people"] == 2 and watched("big", None)["bbox"][1] < 12,
 ok(watched("small", True)["bbox"][1] > 16, "two people: the one moving when the motion sensor moves is the one watched")
 ok(watched("big", True)["bbox"][1] < 12, "...and when it's the bigger one that moves with it, that one")
 ok(watched("small", False)["bbox"][1] < 12, "the motion sensor is still while the other person moves: not mistaken for them")
+
+from capture.phyphox_client import PhyphoxClient
+def phone_says(buf, acc_t=100.0, inputs=None):
+    c = PhyphoxClient("http://phone.invalid")
+    c.last_t["acc"] = acc_t
+    c._config = lambda: {"buffers": [{"name": k} for k in buf], "inputs": inputs or []}
+    asked = []
+    def get(q, timeout=2.0):
+        asked.extend(q.split("&"))
+        return {"buffer": {k: {"buffer": v} for k, v in buf.items() if k in q.split("&")}}
+    c._get = get
+    out = c.location()
+    out["asked"], out["note"] = asked, c.location_note
+    return out
+got = phone_says({"accX": [1.0], "acc_time": [1.0]})
+ok(not got["has"] and got["fix"] is None and got["asked"] == [] and "accX" in got["note"], "an experiment without GPS: no location, nothing asked, and its readings are named for the log")
+ok(phone_says({"loc_time": [], "lat": [], "lon": [], "accuracy": []})["fix"] is None and phone_says({"loc_time": [], "lat": [], "lon": [], "accuracy": []})["has"], "GPS on, no fix yet")
+ok(phone_says({"loc_time": [None], "lat": [None], "lon": [None], "accuracy": [None]})["fix"] is None, "empty readings are not a fix")
+got = phone_says({"loc_time": [96.0], "lat": [51.5], "lon": [-0.12], "accuracy": [7.5]})
+ok(got["has"] and got["fix"] == (51.5, -0.12, 7.5, 4.0), "the Kinemera experiment: a fix with its accuracy and age")
+ok(phone_says({"loc_time": [5.0], "lat": [0.0], "lon": [0.0], "accuracy": [0.0]})["fix"] is None, "0, 0 is not a real fix")
+got = phone_says({"acc_time": [1.0], "locLat": [51.5], "locLon": [-0.12], "locAccuracy": [12.0], "locTime": [99.0]})
+ok(got["fix"] == (51.5, -0.12, 12.0, 1.0), "a self-made experiment with other names for the GPS readings still works")
+got = phone_says({"acc_time": [1.0], "gLat": [51.5], "gLon": [-0.12], "gT": [97.0]},
+                 inputs=[{"source": "location", "outputs": [{"lat": "gLat"}, {"lon": "gLon"}, {"t": "gT"}]}])
+ok(got["fix"] == (51.5, -0.12, None, 3.0), "names the phone reports for its location input are used, and accuracy can be missing")
 
 print(f"\n{len(FAILS)} failed" if FAILS else "\nall passed")
 sys.exit(1 if FAILS else 0)

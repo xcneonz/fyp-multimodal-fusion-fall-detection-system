@@ -1,8 +1,17 @@
+import math
+import os
 import time
 import numpy as np
 import requests
 
-from config import PHONE_URL, IMU_STREAMS, USE_MOCK_IMU
+from config import PHONE_URL, IMU_STREAMS, LOCATION_STREAM, USE_MOCK_IMU
+
+LOCATION_NAMES = {
+    "t": (LOCATION_STREAM["time"], "locTime", "location_time", "gps_time", "t"),
+    "lat": (LOCATION_STREAM["channels"][0], "locLat", "latitude", "gpsLat"),
+    "lon": (LOCATION_STREAM["channels"][1], "locLon", "longitude", "gpsLon"),
+    "accuracy": (LOCATION_STREAM["channels"][2], "locAccuracy", "gpsAccuracy"),
+}
 
 
 class PhyphoxClient:
@@ -16,6 +25,9 @@ class PhyphoxClient:
         self.fails_in_a_row = 0
         self.problem = None
         self._buffer_names = None
+        self._loc_names = None
+        self._loc_checked = -1e9
+        self.location_note = None
 
     def _get(self, query, timeout=2.0):
         r = requests.get(f"{self.url}/get?{query}", timeout=timeout)
@@ -118,6 +130,57 @@ class PhyphoxClient:
             self.problem = reason
         return {}
 
+    def _config(self):
+        return requests.get(f"{self.url}/config", timeout=2.0).json()
+
+    def _location_buffers(self):
+        """Which buffers of the open experiment hold the GPS readings, rechecked every 30 s."""
+        now = time.time()
+        if now < self._loc_checked + 30:
+            return self._loc_names
+        self._loc_checked = now
+        try:
+            cfg = self._config()
+        except Exception:
+            return self._loc_names
+        have = [b.get("name") for b in cfg.get("buffers", []) if isinstance(b, dict) and b.get("name")]
+        wired = {}
+        for inp in cfg.get("inputs") or []:
+            if isinstance(inp, dict) and inp.get("source") == "location":
+                outs = inp.get("outputs") or []
+                for o in outs if isinstance(outs, list) else [outs]:
+                    if isinstance(o, dict):
+                        wired.update(o)
+        pick = {k: next((n for n in (wired.get(k), *names) if n and n in have), None) for k, names in LOCATION_NAMES.items()}
+        self._loc_names = pick if pick["lat"] and pick["lon"] else None
+        self.location_note = (f"location from {pick['lat']}, {pick['lon']}" if self._loc_names
+                              else f"this experiment has no GPS readings (it has: {', '.join(have[:24])})")
+        return self._loc_names
+
+    def location(self):
+        """{"has": the experiment records GPS, "fix": (lat, lon, accuracy m or None, age s) or None}."""
+        names = self._location_buffers()
+        if not names:
+            return {"has": False, "fix": None}
+        keys = [k for k in LOCATION_NAMES if names.get(k)]
+        try:
+            buf = self._get("&".join(names[k] for k in keys), timeout=1.0).get("buffer") or {}
+        except Exception:
+            return {"has": True, "fix": None}
+        got = {}
+        for k in keys:
+            v = self._values(buf, names[k])
+            try:
+                got[k] = float(v[-1])
+            except (IndexError, TypeError, ValueError):
+                got[k] = math.nan
+        lat, lon, acc, t = got["lat"], got["lon"], got.get("accuracy", math.nan), got.get("t", math.nan)
+        if math.isnan(lat) or math.isnan(lon) or (lat == 0 and lon == 0):
+            return {"has": True, "fix": None}
+        acc_t = self.last_t.get("acc")
+        age = max(0.0, acc_t - t) if acc_t and acc_t > 0 and not math.isnan(t) else 0.0
+        return {"has": True, "fix": (lat, lon, None if math.isnan(acc) else acc, age)}
+
 
 class MockPhyphox:
     """Fake phone (~100 Hz)."""
@@ -150,6 +213,14 @@ class MockPhyphox:
                 vals += walk * step * np.array([0.4, 0.8, 0.3])
             out[name] = (ts, vals)
         return out
+
+    def location(self):
+        spot = os.environ.get("MOCK_LOCATION")
+        if not spot:
+            return {"has": False, "fix": None}
+        lat, lon = (float(x) for x in spot.split(","))
+        j = np.random.normal(0, 0.00002, 2)
+        return {"has": True, "fix": (lat + j[0], lon + j[1], 8.0, 0.0)}
 
 
 def make_imu_client():

@@ -1,0 +1,88 @@
+<phyphox version="1.14" locale="en">
+  <title>Kinemera motion and location</title>
+  <category>Kinemera</category>
+  <description>Sends movement, rotation and GPS location to the Kinemera hub. Turn on remote access, then press play.</description>
+  <data-containers>
+    <container size="0">accX</container>
+    <container size="0">accY</container>
+    <container size="0">accZ</container>
+    <container size="0">acc_time</container>
+    <container size="0">gyrX</container>
+    <container size="0">gyrY</container>
+    <container size="0">gyrZ</container>
+    <container size="0">gyr_time</container>
+    <container size="0">lat</container>
+    <container size="0">lon</container>
+    <container size="0">z</container>
+    <container size="0">zwgs84</container>
+    <container size="0">v</container>
+    <container size="0">dir</container>
+    <container size="0">accuracy</container>
+    <container size="0">zAccuracy</container>
+    <container size="0">loc_time</container>
+    <container size="1">status</container>
+    <container size="0">satellites</container>
+  </data-containers>
+  <input>
+    <sensor type="accelerometer">
+      <output component="x">accX</output>
+      <output component="y">accY</output>
+      <output component="z">accZ</output>
+      <output component="t">acc_time</output>
+    </sensor>
+    <sensor type="gyroscope">
+      <output component="x">gyrX</output>
+      <output component="y">gyrY</output>
+      <output component="z">gyrZ</output>
+      <output component="t">gyr_time</output>
+    </sensor>
+    <location>
+      <output component="lat">lat</output>
+      <output component="lon">lon</output>
+      <output component="z">z</output>
+      <output component="zwgs84">zwgs84</output>
+      <output component="v">v</output>
+      <output component="dir">dir</output>
+      <output component="accuracy">accuracy</output>
+      <output component="zAccuracy">zAccuracy</output>
+      <output component="t">loc_time</output>
+      <output component="satellites">satellites</output>
+      <output component="status">status</output>
+    </location>
+  </input>
+  <views>
+    <view label="Kinemera">
+      <value label="Location">
+        <input>status</input>
+        <map max="-1">GPS off</map>
+        <map min="0">GPS on</map>
+      </value>
+      <value label="Latitude" size="1" precision="6" unit="°">
+        <input>lat</input>
+      </value>
+      <value label="Longitude" size="1" precision="6" unit="°">
+        <input>lon</input>
+      </value>
+      <value label="Accuracy" size="1" precision="0" unit="m">
+        <input>accuracy</input>
+      </value>
+      <value label="Acceleration z" size="1" precision="2" unit="m/s²">
+        <input>accZ</input>
+      </value>
+    </view>
+  </views>
+  <export>
+    <set name="Movement">
+      <data name="Time (s)">acc_time</data>
+      <data name="Acceleration x (m/s^2)">accX</data>
+      <data name="Acceleration y (m/s^2)">accY</data>
+      <data name="Acceleration z (m/s^2)">accZ</data>
+    </set>
+    <set name="Location">
+      <data name="Time (s)">loc_time</data>
+      <data name="Latitude (deg)">lat</data>
+      <data name="Longitude (deg)">lon</data>
+      <data name="Accuracy (m)">accuracy</data>
+    </set>
+  </export>
+</phyphox>

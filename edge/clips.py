@@ -1,4 +1,5 @@
 """Short recordings of what the sensors saw around each possible fall."""
+import base64
 import threading
 import time
 from collections import deque
@@ -83,18 +84,26 @@ def load(event_id):
 
 
 def for_browser(event_id):
-    """Clip as plain lists: heat frames plus movement (how far the phone's acceleration is from normal)."""
+    """Clip for the page: heat frames as tenths of a degree (little-endian int16, base64), plus movement."""
     z = load(event_id)
     rows, cols = z["thermal_data"].shape[-2:]
-    out = {"event_ts": float(z["event_ts"]), "thermal_ts": np.round(z["thermal_ts"], 3).tolist(),
-           "rows": int(rows), "cols": int(cols),
-           "frames": np.round(z["thermal_data"], 1).reshape(len(z["thermal_ts"]), -1).tolist()}
+    tenths = np.clip(np.round(np.asarray(z["thermal_data"], np.float64) * 10), -32768, 32767).astype("<i2")
+    out = {"event_ts": float(z["event_ts"]), "thermal_ts": np.round(np.asarray(z["thermal_ts"], np.float64), 3).tolist(),
+           "rows": int(rows), "cols": int(cols), "n": int(len(z["thermal_ts"])),
+           "frames16": base64.b64encode(tenths.tobytes()).decode()}
     if len(z.get("acc_ts", [])):
-        mag = np.linalg.norm(z["acc_data"], axis=1)
+        mag = np.linalg.norm(np.asarray(z["acc_data"], np.float64), axis=1)
         dyn = np.abs(mag - np.median(mag))
         k = max(1, len(dyn) // 400)
-        out["acc_ts"], out["acc_dyn"] = np.round(z["acc_ts"][::k], 3).tolist(), np.round(dyn[::k], 3).tolist()
+        out["acc_ts"] = np.round(np.asarray(z["acc_ts"], np.float64)[::k], 3).tolist()
+        out["acc_dyn"] = np.round(dyn[::k], 3).tolist()
     return out
+
+
+def frames_of(clip):
+    """The frames of a for_browser() clip, back as an (n, rows*cols) array in degrees."""
+    raw = np.frombuffer(base64.b64decode(clip["frames16"]), "<i2")
+    return raw.reshape(clip["n"], clip["rows"] * clip["cols"]) / 10.0
 
 
 def thumbnail(event_id):

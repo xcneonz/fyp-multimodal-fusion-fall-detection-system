@@ -36,13 +36,13 @@ class Room:
         self.t_imu = clock[0]
         self.n = 0
 
-    def play(self, seconds, posture="upright", acc=lambda t: UP, zone=None, imu=True, wobble=0.05):
+    def play(self, seconds, posture="upright", acc=lambda t: UP, zone=None, imu=True, wobble=0.05, thermal=True):
         """posture/acc can be functions of the time since this part started."""
         t0, step = clock[0], 0.025
         for k in range(int(round(seconds / step))):
             clock[0] += step
             t = clock[0] - t0
-            if k % 5 == 0:
+            if k % 5 == 0 and thermal:
                 p = posture(t) if callable(posture) else posture
                 self.det.set_posture(p, zone(t) if callable(zone) else zone)
             if k % 4 == 3 and imu:
@@ -188,10 +188,16 @@ ok(not r.starts and r.det.resting(), f"lying still on the marked bed for a minut
 r = Room(zones=BED).warm_up()
 r.play(2, posture="lying", zone="Bed", acc=lambda t: SIDE)
 r.play(34, posture="lying", acc=lambda t: SIDE)
-ok(r.starts == ["lying rule"], f"lying still on the floor, outside the bed, with the AI in charge: checked after 30 s ({r.starts})")
+ok(r.starts == [], f"lying still on the floor with the AI in charge: left to the AI, even with a bed marked ({r.starts})")
 r = Room().warm_up()
 r.play(40, posture="lying", acc=lambda t: SIDE)
 ok(not r.starts and r.det.snapshot()["lying_for"] == 0, "no beds marked, AI in charge: lying still is left to the AI, and no countdown is shown that wouldn't fire")
+r = Room(rules=True).warm_up("lying")
+r.play(60, imu=False, thermal=False)
+ok(not r.starts and r.det.snapshot()["posture"] == "none", f"both sensors stop while someone was lying down: no alert from the stale posture ({r.starts})")
+ok(not r.det.start_from_model(0.99) and not r.starts, "...and the AI can't start a check with no sensor sending")
+r.play(3, posture="upright")
+ok(r.det.thermal_fresh() and r.det.snapshot()["posture"] == "upright", "frames come back: watching as normal")
 
 r = Room(rules=True, countdown=10)
 flicker = rng.choice(["upright", "lying", "low", "unclear"], 8 * 180, p=[.80, .08, .07, .05])

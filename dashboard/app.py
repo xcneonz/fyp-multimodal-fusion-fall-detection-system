@@ -33,7 +33,7 @@ from urllib.parse import urlsplit
 
 from dashboard import auth
 from dashboard.auth import allow, can, current_user, page, temp_ok
-from edge import clips as clipmod, db, guide, homes, kit, mailer, recorder as rec, thermal_features, users, voice as voicemod
+from edge import alerts, clips as clipmod, db, guide, homes, kit, mailer, recorder as rec, residents, thermal_features, users, voice as voicemod
 from edge.wellbeing import Wellbeing
 from edge.activity import ActivityTracker
 from edge.detector import Detector
@@ -180,6 +180,7 @@ def _on_escalate(event_id, reason):
 
 
 detector.on_escalate = _on_escalate
+detector.on_note = lambda text: log.info(text)
 
 voice = voicemod.VoiceCheck(on_change=db.add_voice, choice=lambda: settings.get().get("voice", voicemod.DEFAULT_VOICE))
 voice_at = {"event": None, "state": "idle"}
@@ -217,6 +218,56 @@ def follow_voice():
                 voice.stop(at["event"])
             at["event"] = None
     at["state"] = state
+
+
+def _place_mode(home):
+    return "home" if home is not None else settings.value.get("care_mode", "centre")
+
+
+def tell(kind, people, home, path="#/monitor", event_id=None, **kw):
+    """A phone alert to these accounts, worded for this place."""
+    title, message = alerts.words(kind, settings.of(home), **kw)
+    return alerts.send(kind, people, title, message, path, event_id)
+
+
+alert_at = {"event": None, "test": False, "told": set(), "escalated": False, "since": 0.0, "last": 0.0, "done": True}
+
+
+def follow_alerts():
+    """Once a second: phone alerts for a confirmed fall, repeated each minute until someone responds."""
+    snap, a, now = detector.snapshot(), alert_at, time.time()
+    state, eid, home = snap["state"], snap.get("event_id"), settings.at()
+    mode = _place_mode(home)
+
+    def push(kind, **kw):
+        people = alerts.who(kind, home, mode, **kw)
+        tell(kind, people, home, event_id=a["event"], test=a["test"])
+        a["told"] |= {u["id"] for u in people}
+        a["last"] = now
+
+    if state == "confirmed":
+        if a["event"] != eid:
+            a.update(event=eid, test=snap["is_test"], told=set(), escalated=bool(snap.get("escalated")), since=now, done=False)
+            push(alerts.ESCALATED if a["escalated"] else alerts.FALL)
+        elif snap.get("escalated") and not a["escalated"]:
+            a["escalated"] = True
+            push(alerts.ESCALATED)
+        elif now - a["last"] >= alerts.REPEAT_SEC and now - a["since"] < alerts.REPEAT_FOR_SEC:
+            push(alerts.ESCALATED if a["escalated"] else alerts.FALL)
+        return
+    if a["done"] or a["event"] is None:
+        return
+    a["done"] = True
+    e = db.get_event(a["event"])
+    if state == "responding" and eid == a["event"]:
+        by, by_id, how = snap.get("responder") or "", snap.get("responder_id"), ""
+    elif e and e["status"] == db.CANCELLED:
+        by, by_id, how = e["responder"] or "", None, "false_alarm"
+    else:
+        return
+    people = [u for u in alerts.who(alerts.RESPONDED, home, mode, told=a["told"])
+              if u["id"] != by_id and (by_id is not None or u["name"] != by)]
+    tell(alerts.RESPONDED, people, home, event_id=a["event"], test=a["test"], by=by, detail=how)
 
 
 def voice_status():
@@ -349,8 +400,34 @@ def _downsample(n):
     return max(1, int(round(n / (SEND_HZ * 0.1))))
 
 
+location = {"has": False, "fix": None, "at": None}
+LOCATION_FRESH_SEC = 30
+
+
+def location_loop(client):
+    while True:
+        time.sleep(1.0)
+        if not detector.imu_fresh():
+            continue
+        try:
+            got = client.location()
+        except Exception:
+            continue
+        now = time.time()
+        location["has"] = got["has"]
+        note = getattr(client, "location_note", None)
+        if note and note != location.get("note"):
+            log.info("phone: %s", note)
+        location["note"] = note
+        if got["fix"]:
+            lat, lon, acc, age = got["fix"]
+            location.update(fix={"lat": round(lat, 6), "lon": round(lon, 6),
+                                 "accuracy": None if acc is None else round(acc, 1)}, at=now - age)
+
+
 def imu_loop():
     client = make_imu_client()
+    threading.Thread(target=location_loop, args=(client,), daemon=True, name="location").start()
     while True:
         batch = client.poll()
         now = time.time()
@@ -418,6 +495,7 @@ def status_payload(home=None):
     else:
         coverage = "none"
     recent = [x for x in t["times"] if x > now - 2]
+    snap = detector.snapshot()
     return {
         "now": now,
         "uptime": now - STARTED,
@@ -425,7 +503,9 @@ def status_payload(home=None):
         "hub": HUB_ID,
         "connected": True,
         "coverage": coverage,
-        "alert": detector.snapshot(),
+        "alert": snap,
+        "severity": live_severity(snap),
+        "spot": room_spot(home),
         "activity": tracker.snapshot(),
         "recording": recorder.status(),
         "today": db.today_summary(home),
@@ -577,6 +657,8 @@ def family_payload(p):
     out["sensors"]["thermal"]["source"] = sensors["thermal"]["source"]
     out["sensors"]["acc"]["mock"] = bool(sensors["acc"].get("mock"))
     out.pop("crashes", None)
+    out.pop("severity", None)
+    out["recent"] = [{k: v for k, v in e.items() if k != "severity"} for e in p.get("recent", [])]
     return out
 
 
@@ -601,6 +683,8 @@ GAPS = {"none": ("Monitoring stopped", "Nothing from either sensor"),
         "thermal_only": ("Motion sensor offline", "Falls out of the thermal sensor's view can't be felt"),
         "motion_only": ("Thermal sensor offline", "Posture can't be checked")}
 gap = {"kind": None, "since": None, "logged": False}
+gap_told = {}
+DEVICE_ALERT_GAP_SEC = 1800
 
 
 def watch_coverage(coverage):
@@ -615,6 +699,11 @@ def watch_coverage(coverage):
         users.audit(None, "System", *GAPS[kind])
         log.warning("%s: %s", *GAPS[kind])
         gap["logged"] = True
+        if now - gap_told.get(kind, 0) >= DEVICE_ALERT_GAP_SEC:
+            gap_told[kind] = now
+            home = settings.at()
+            tell(alerts.DEVICE, alerts.who(alerts.DEVICE, home, _place_mode(home)), home, path="#/devices",
+                 detail=GAPS[kind][0])
 
 
 minute_states = {"minute": None, "counts": {}}
@@ -644,6 +733,10 @@ def status_loop():
         _note_activity(timeline_label())
         detector.tick()
         detector.check_escalation()
+        try:
+            follow_alerts()
+        except Exception:
+            log.exception("phone alerts")
         follow_voice()
         clips.tick()
         refresh_care()
@@ -1441,6 +1534,30 @@ def api_guide_tip_save():
     return jsonify({"tips_on": guide.tips_on(u)})
 
 
+@app.get("/api/guide/tour")
+@allow()
+def api_guide_tour():
+    u = current_user()
+    t = guide.tour(u, _mode(u))
+    return jsonify({**(t or {"steps": None}), "paused": _alert_open(u)})
+
+
+@app.post("/api/guide/tour")
+@allow()
+def api_guide_tour_save():
+    """{"step": n, "state": "running" | "skipped" | "done"}"""
+    u, b = current_user(), _body()
+    t = guide.tour(u, _mode(u))
+    state = b.get("state")
+    if not t or state not in ("running", "skipped", "done") or not isinstance(b.get("step", 0), int):
+        return jsonify({"error": "There's no such step."}), 400
+    step = min(max(0, b.get("step", 0)), len(t["steps"]) - 1)
+    guide.save_tour(u["id"], step, state)
+    if state == "done":
+        guide.welcomed(u["id"])
+    return jsonify(guide.tour(u, _mode(u)))
+
+
 @app.post("/api/invites")
 @allow("invite")
 def api_invites_add():
@@ -1549,6 +1666,7 @@ def _sensors_moved():
         _end_notice(nid, "the sensors were moved")
     wellbeing.__init__(lambda: settings.get(), _raise_notice, _end_notice)
     db.here["home"] = settings.at()
+    location.update(has=False, fix=None, at=None)
     notices_cache["t"] = 0
     broadcast_status(others=True)
 
@@ -1601,7 +1719,24 @@ def api_care_add():
                                      "request": "Asked for a check-in"}[kind], text[:80])
     refresh_care(force=True)
     socketio.emit("care", {"id": nid, "kind": kind, "author": u["name"], "text": text}, to=room("place", None))
+    if kind == "request":
+        home = place(u)
+        tell(alerts.CHECKIN_ASKED, alerts.who(alerts.CHECKIN_ASKED, home, _place_mode(home)), home, path="#/care", by=u["name"])
     return jsonify(users.get_note(nid))
+
+
+@app.get("/api/care/inbox")
+@allow("care_read")
+def api_care_inbox():
+    return jsonify(users.inbox(current_user()["id"]))
+
+
+@app.post("/api/care/seen")
+@allow("care_read")
+def api_care_seen():
+    u = current_user()
+    users.mark_care_seen(u["id"])
+    return jsonify(users.inbox(u["id"]))
 
 
 @app.post("/api/care/<int:nid>/done")
@@ -1621,6 +1756,9 @@ def api_care_done(nid):
     refresh_care(force=True)
     socketio.emit("care", {"id": nid, "kind": "request_done", "author": u["name"], "text": text, "for": note["user_id"]},
                   to=room("place", None))
+    home = place(u)
+    tell(alerts.CHECKIN_ANSWERED, alerts.who(alerts.CHECKIN_ANSWERED, home, _place_mode(home), asker=note["user_id"]), home,
+         path="#/care", by=u["name"])
     return jsonify(users.get_note(nid))
 
 
@@ -1679,16 +1817,31 @@ def _event_here(event_id, u):
 
 def _with_clip(rows):
     notes = users.notes_for_events([r["id"] for r in rows])
+    sent = alerts.for_events([r["id"] for r in rows])
+    people = {}
     for r in rows:
         r["has_clip"] = clipmod.exists(r["id"])
         r["notes"] = notes.get(r["id"], [])
+        r["alerts"] = sent.get(r["id"], [])
+        rid = r.get("resident_id")
+        if rid is not None and rid not in people:
+            people[rid] = residents.get(rid)
+        who = people.get(rid)
+        r["resident"] = {"name": who["name"], "where": who["where"]} if who else None
+        if r["status"] in (db.CONFIRMED, db.ACKNOWLEDGED, db.CANCELLED, db.INTERRUPTED):
+            r["severity"] = residents.event_severity(r, who, settings.of(r.get("home_id")))
     return rows
 
 
 @app.get("/api/events")
 @allow()
 def api_events():
-    return jsonify(_with_clip(db.list_events(request.args.get("kind", "all"), home=place(current_user()))))
+    u = current_user()
+    rows = _with_clip(db.list_events(request.args.get("kind", "all"), home=place(u)))
+    if not (can(u, "respond") or can(u, "manage_users")):
+        for r in rows:
+            r.pop("severity", None)
+    return jsonify(rows)
 
 
 def _saved_note(event_id):
@@ -1738,11 +1891,42 @@ def api_clip_save(event_id):
 
 
 @app.get("/api/events.csv")
-@allow("export")
+@allow("export", "export_care")
 def api_events_csv():
+    u = current_user()
     name = time.strftime("kinemera-events-%Y%m%d.csv")
-    return Response(db.events_csv(place(current_user())), mimetype="text/csv",
-                    headers={"Content-Disposition": f"attachment; filename={name}"})
+    body = db.events_csv(place(u)) if can(u, "export") else care_csv(u)
+    return Response(body, mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+OUTCOME_WORDS = {db.REAL_FALL: "Real fall", db.FALSE_ALARM: "False alarm"}
+
+
+def care_csv(u):
+    """What a caregiver needs: their residents' alerts, what happened, how fast someone came, and the care notes."""
+    import csv
+    import io
+    mine = {r["id"] for r in residents.of_caregiver(u["id"])}
+    rows = [r for r in db.list_events("all", limit=100000, home=None)
+            if r["detector"] != "test" and (not mine or r.get("resident_id") in mine)]
+    notes = users.notes_for_events([r["id"] for r in rows])
+    people = {}
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Date", "Time", "Resident", "Room", "What happened", "Severity", "Response (seconds)", "Responded by", "Care team notes"])
+    for r in rows:
+        rid = r.get("resident_id")
+        if rid not in people:
+            people[rid] = residents.get(rid)
+        who = people[rid]
+        what = OUTCOME_WORDS.get(r.get("outcome")) or {db.RECOVERED: "Got up by themselves", db.CANCELLED: "False alarm",
+                                                       db.INTERRUPTED: "Monitoring stopped"}.get(r["status"], "Not recorded")
+        sev = residents.event_severity(r, who, settings.value)["level"] if r["status"] != db.RECOVERED else ""
+        t = time.localtime(r["ts"])
+        w.writerow([time.strftime("%Y-%m-%d", t), time.strftime("%H:%M", t), who["name"] if who else settings.value.get("person_name", ""),
+                    r["room"], what, sev, round(r["resolved_ts"] - r["ts"]) if r["resolved_ts"] and r["status"] != db.RECOVERED else "",
+                    r.get("responder") or "", " | ".join(f"{n['author']}: {n['text']}" for n in notes.get(r["id"], []))])
+    return buf.getvalue()
 
 
 @app.get("/api/activity")
@@ -1770,13 +1954,209 @@ def api_emergency():
     """The emergency number, address and health information, for whoever responds."""
     s = settings.of(place(current_user()))
     return jsonify({k: s.get(k, "") for k in ("person_name", "room_name", "place_name", "emergency_number",
-                                               "address", "medical_info", "doctor")})
+                                               "address", "medical_info", "doctor", "person_age")})
+
+
+def _phone_base():
+    """The hub's address a phone can open, for the link in each alert."""
+    if request.host.split(":")[0] not in ("127.0.0.1", "localhost", "[::1]"):
+        return request.host_url.rstrip("/")
+    return "" if config.DASHBOARD_HOST in ("127.0.0.1", "localhost") else f"http://{_lan_ip()}:{config.DASHBOARD_PORT}"
+
+
+def _phone_view(p):
+    if not p:
+        return {"on": False, "server": config.NTFY_SERVER}
+    return {"on": True, "topic": p["topic"], "server": config.NTFY_SERVER, "sent_ts": p["sent_ts"], "ok_ts": p["ok_ts"],
+            "error": bool(p["error"]), "opens": bool(p["base_url"])}
+
+
+@app.get("/api/phone-alerts")
+@allow()
+def api_phone_alerts():
+    return jsonify(_phone_view(alerts.phone(current_user()["id"])))
+
+
+@app.post("/api/phone-alerts")
+@allow()
+def api_phone_alerts_set():
+    u = current_user()
+    on = bool(_body().get("on"))
+    if on:
+        p = alerts.turn_on(u["id"], _phone_base())
+    else:
+        alerts.turn_off(u["id"])
+        p = None
+    users.audit(u["id"], u["name"], "Turned on phone alerts" if on else "Turned off phone alerts")
+    return jsonify(_phone_view(p))
+
+
+@app.post("/api/phone-alerts/test")
+@allow()
+def api_phone_alerts_test():
+    u = current_user()
+    ok, _detail = alerts.test(u["id"], settings.of(place(u)))
+    return jsonify({**_phone_view(alerts.phone(u["id"])), "sent": ok})
+
+
+@app.get("/api/location")
+@allow("location")
+def api_location():
+    """Where the motion sensor last was, for whoever may see it."""
+    if not here(current_user()):
+        return jsonify({"state": "elsewhere"})
+    fix, at = location["fix"], location["at"]
+    if not fix:
+        return jsonify({"state": "waiting" if location["has"] else "off"})
+    age = max(0.0, time.time() - at)
+    return jsonify({"state": "on" if age < LOCATION_FRESH_SEC else "stale", "age": round(age, 1), **fix})
+
+
+@app.get("/phyphox/kinemera.phyphox")
+def phyphox_experiment():
+    from flask import send_from_directory
+    return send_from_directory(config.ROOT / "capture", "kinemera.phyphox", mimetype="application/octet-stream",
+                               as_attachment=True, max_age=0)
+
+
+def _centre_only(u):
+    return place(u) is None and _mode(u) == "centre"
+
+
+def watched_resident(home=None):
+    """The resident in the room the sensors watch (care centre only)."""
+    return residents.get(settings.of(None).get("resident_id")) if home is None and settings.value.get("care_mode") != "home" else None
+
+
+def _watch(r):
+    settings.save({"resident_id": r["id"] if r else None, **({"person_name": r["name"], "room_name": r["where"][:60]} if r else {})})
+    db.here["resident"] = r["id"] if r else None
+
+
+@app.get("/api/residents")
+@allow("manage_users", "respond", "care_write")
+def api_residents():
+    u = current_user()
+    if not _centre_only(u):
+        return jsonify({"residents": [], "watching": None})
+    rows = residents.all_residents()
+    out = {"residents": rows, "watching": settings.of(None).get("resident_id"), "conditions": residents.CONDITIONS}
+    if can(u, "manage_users"):
+        out["caregivers"] = [{"id": c["id"], "name": c["name"]} for c in users.contacts("caregiver")]
+    return jsonify(out)
+
+
+def _resident_body(rid=None):
+    u, b = current_user(), _body()
+    if not _centre_only(u):
+        return jsonify({"error": "Residents are for a care centre."}), 400
+    r, errors = residents.save(b, rid)
+    if errors:
+        return jsonify({"errors": errors}), 400
+    if isinstance(b.get("caregivers"), list):
+        ids = {c["id"] for c in users.contacts("caregiver")}
+        residents.assign(r["id"], [i for i in b["caregivers"] if i in ids])
+        r = residents.get(r["id"])
+    if rid is not None and settings.of(None).get("resident_id") == rid:
+        _watch(r)
+    users.audit(u["id"], u["name"], "Added a resident" if rid is None else "Changed a resident", f"{r['name']}, {r['where']}")
+    return jsonify(r)
+
+
+@app.post("/api/residents")
+@allow("manage_users")
+def api_residents_add():
+    return _resident_body()
+
+
+@app.patch("/api/residents/<int:rid>")
+@allow("manage_users")
+def api_residents_edit(rid):
+    if not residents.get(rid):
+        return jsonify({"error": "No such resident."}), 404
+    return _resident_body(rid)
+
+
+@app.delete("/api/residents/<int:rid>")
+@allow("manage_users")
+def api_residents_remove(rid):
+    u, r = current_user(), residents.get(rid)
+    if not r or not _centre_only(u):
+        return jsonify({"error": "No such resident."}), 404
+    if settings.of(None).get("resident_id") == rid:
+        _watch(None)
+    residents.remove(rid)
+    users.audit(u["id"], u["name"], "Removed a resident", r["name"])
+    return jsonify({"ok": True})
+
+
+@app.post("/api/residents/<int:rid>/watch")
+@allow("manage_users")
+def api_residents_watch(rid):
+    """The sensors are now in this resident's room."""
+    u, r = current_user(), residents.get(rid)
+    if not r or not _centre_only(u):
+        return jsonify({"error": "No such resident."}), 404
+    if detector.snapshot()["state"] in ("verifying", "confirmed", "responding"):
+        return jsonify({"error": "Wait until the alert is over."}), 409
+    _watch(r)
+    users.audit(u["id"], u["name"], "Moved the sensors", f"{r['name']}, {r['where']}")
+    broadcast_status()
+    return jsonify({"watching": rid})
+
+
+@app.get("/api/resident/now")
+@allow("respond", "manage_users")
+def api_resident_now():
+    """The resident being watched, with what matters in a fall: for whoever responds, and the admin."""
+    u = current_user()
+    r = watched_resident(place(u))
+    if not r:
+        return jsonify({"resident": None})
+    same_floor = [x for x in residents.all_residents() if x["block"] == r["block"] and x["floor"] == r["floor"]]
+    plan = [{"room": x["room"], "here": x["id"] == r["id"]} for x in same_floor]
+    return jsonify({"resident": {k: r[k] for k in ("id", "name", "age", "where", "health", "conditions", "notes", "block", "floor", "room", "bed")},
+                    "conditions": residents.CONDITIONS, "plan": plan})
+
+
+@app.get("/api/report")
+@allow("care_write", "manage_users")
+def api_report():
+    u = current_user()
+    days = 30 if request.args.get("days") == "30" else 7
+    if not _centre_only(u):
+        return jsonify({"days": days, "residents": []})
+    return jsonify({"days": days, "residents": residents.report(u["id"], days, everyone=can(u, "manage_users"))})
+
+
+def live_severity(snap):
+    if snap["state"] not in ("verifying", "confirmed", "responding"):
+        return None
+    home = settings.at()
+    r = watched_resident(home)
+    v = voice.public() or {}
+    answer = (v.get("answer") or {}).get("result") if v.get("event_id") == snap.get("event_id") or snap.get("event_id") is None else None
+    n = snap.get("now") or {}
+    still = (snap.get("after_fall") or "").startswith("Not moving") or (n.get("down") and not n.get("moving"))
+    h = residents.history(time.time(), r["id"] if r else None, home)
+    return residents.severity(residents.profile(r, settings.of(home)), answer, still, snap.get("peak"), h[7], h[30], h[90])
+
+
+def room_spot(home):
+    """Where in the room the thermal sensor sees them, and that point as fractions of the view."""
+    t = health["thermal"]
+    f = t["features"] if home == settings.at() and _fresh(t["last"], time.time()) else None
+    words = residents.spot_words(f, settings.of(home).get("rest_zones"))
+    if not words:
+        return None
+    cy, cx = f.get("centroid") or (12, 16)
+    return {"words": words, "x": round(cx / 32, 3), "y": round(cy / 24, 3)}
 
 
 ROOM_SETTINGS = ("room_name", "person_name", "verification_sec", "sensitivity",
                  "rest_zones", "still_alert_hours", "bed_alert_min", "voice_checkin", "voice")
 SETTING_CAPS = {
-    "configure": ROOM_SETTINGS + ("place_name", "escalate_after_sec", "emergency_number", "address", "medical_info", "doctor"),
+    "configure": ROOM_SETTINGS + ("place_name", "escalate_after_sec", "emergency_number", "address", "medical_info", "doctor", "person_age"),
     "room_settings": ROOM_SETTINGS,
     "research": ("detector_mode", "ai_threshold"),
 }
@@ -1816,7 +2196,7 @@ CHANGE_WORDS = {
     "verification_sec": "Countdown before the alarm", "sensitivity": "Impact sensitivity", "rest_zones": "Beds and sofas",
     "still_alert_hours": "No movement during the day", "bed_alert_min": "Out of bed at night", "voice_checkin": "Voice check-in", "voice": "Voice",
     "escalate_after_sec": "Alert every caregiver after", "emergency_number": "Emergency number", "address": "Where to send help",
-    "medical_info": "Health information", "doctor": "Doctor or clinic", "detector_mode": "Who decides when to check",
+    "medical_info": "Health information", "doctor": "Doctor or clinic", "person_age": "Their age", "detector_mode": "Who decides when to check",
     "ai_threshold": "Start a fall check at", "name": "Name", "role": "Role", "phone": "Phone", "relationship": "Relationship",
     "email": "Email", "active": "Can sign in", "on_duty": "On duty",
 }
@@ -1896,6 +2276,14 @@ def api_save_settings():
             data[key] = str(data[key] or "").strip()
             if len(data[key]) > limit:
                 errors[key] = f"Keep it under {limit} characters."
+    if "person_age" in data:
+        raw = str(data["person_age"] or "").strip()
+        if not raw:
+            data["person_age"] = None
+        elif raw.isdigit() and 0 < int(raw) < 125:
+            data["person_age"] = int(raw)
+        else:
+            errors["person_age"] = "Enter an age in years."
     if "emergency_number" in data:
         data["emergency_number"] = str(data["emergency_number"] or "").strip()
         if not re.fullmatch(r"\+?[\d\s()-]{0,20}", data["emergency_number"]):
@@ -2178,6 +2566,9 @@ def on_outcome(data=None):
     users.audit(u["id"], u["name"], "Recorded what happened", f"Event {event_id}: {words}")
     if outcome == db.REAL_FALL and fall_news(place(u)):
         users.audit(None, "System", "Family alerted", f"Event {event_id}: a real fall, recorded by {u['name']}")
+        home = place(u)
+        tell(alerts.REAL_FALL, alerts.who(alerts.REAL_FALL, home, _place_mode(home)), home, event_id=event_id,
+             by=u["name"], test=e["detector"] == "test")
     socketio.emit("outcome", {"event_id": event_id, "outcome": outcome, "by": u["name"], "by_id": u["id"],
                               "test": e["detector"] == "test"}, to=room("place", place(u)))
     broadcast_status()
@@ -2235,12 +2626,14 @@ def main():
     users.init()
     settings.value = db.get_settings()
     db.here["home"] = settings.at()
+    db.here["resident"] = settings.value.get("resident_id") if settings.value.get("care_mode") != "home" else None
     refresh_care(force=True)
     if os.environ.get("THERMAL_SOURCE") in THERMAL_CHOICES:
         settings.save({"thermal_source": os.environ["THERMAL_SOURCE"]})
     log.info("dashboard started, thermal=%s phone=%s", wanted_source(),
              "mock" if config.USE_MOCK_IMU else config.PHONE_URL)
     voice.begin()
+    alerts.start()
     for fn in (thermal_loop, imu_loop, status_loop, model_loop):
         threading.Thread(target=keep_alive(fn), name=fn.__name__, daemon=True).start()
     host = "127.0.0.1" if config.DASHBOARD_HOST in ("127.0.0.1", "localhost") else _lan_ip()

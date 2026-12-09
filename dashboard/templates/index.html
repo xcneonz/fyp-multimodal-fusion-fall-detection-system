@@ -52,6 +52,7 @@
   <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M13.4 2H6.6A2.6 2.6 0 0 0 4 4.6v14.8A2.6 2.6 0 0 0 6.6 22h10.8a2.6 2.6 0 0 0 2.6-2.6V8.6Z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h8" /> <path d="M8 17h5" /></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol>
   <symbol id="i-call" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></symbol>
   <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" /> <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" /> <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" /> <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /> <path d="m21.854 2.147-10.94 10.939" /></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" /> <path d="m21 2-9.6 9.6" /> <circle cx="7.5" cy="15.5" r="5.5" /></symbol>
@@ -79,6 +80,7 @@
       <li data-cap="care_read"><a href="#/care" data-nav="care"><svg><use href="#i-notebook"/></svg><span>Care log</span><b class="nav-count nav-req" id="nav-req" hidden>1</b></a></li>
       <li data-cap="devices"><a href="#/devices" data-nav="devices"><svg><use href="#i-devices"/></svg><span>Devices</span><i class="nav-dot nav-warn" id="nav-warn" hidden title="A device needs attention"></i></a></li>
       <li data-cap="manage_users"><a href="#/users" data-nav="users"><svg><use href="#i-users"/></svg><span>Users</span></a></li>
+      <li data-cap="manage_users" data-care="centre"><a href="#/residents" data-nav="residents"><svg><use href="#i-bed"/></svg><span>Residents</span></a></li>
       <li data-cap="research" class="nav-research"><a href="#/record" data-nav="record"><svg><use href="#i-record"/></svg><span>Record</span><i class="nav-dot nav-rec" id="nav-rec" hidden title="Recording"></i></a></li>
       <li data-cap="research"><a href="#/model" data-nav="model"><svg><use href="#i-brain"/></svg><span>AI model</span></a></li>
       <li><a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></a></li>
@@ -124,6 +126,7 @@
 
     <section class="view" id="view-monitor" aria-label="Home">
       <section class="guide" id="guide" aria-labelledby="h-guide" hidden></section>
+      <section class="inbox" id="inbox" aria-live="polite" aria-label="Check-ins" hidden></section>
       <div class="cockpit">
         <canvas class="stage-glow" id="stage-glow" width="64" height="48" aria-hidden="true"></canvas>
         <figure class="stage" id="stage" data-state="connecting" data-mode="heat">
@@ -192,6 +195,7 @@
           <div class="act-text">
             <h3 class="fit" id="act-word" aria-live="polite">Not in view</h3>
             <p id="act-for">–</p>
+            <p class="where" id="where" hidden></p>
             <details class="why" id="why">
               <summary>Why?<svg><use href="#i-chevron"/></svg></summary>
               <ul class="evidence">
@@ -211,6 +215,19 @@
             <div class="ribbon-axis"><span>2 min ago</span><span id="ribbon-now">now</span></div>
           </div>
         </div>
+
+        <section class="strip dimmable" aria-label="Movement from the motion sensor">
+          <div class="trace">
+            <div class="trace-top"><h3>Motion</h3><span class="trace-val"><output id="val-motion">–</output><small>m/s²</small></span></div>
+            <canvas class="strip-canvas" id="trace-motion" aria-label="Motion over the last 12 seconds"></canvas>
+            <small class="trace-foot" id="peak-motion"></small>
+          </div>
+          <div class="trace">
+            <div class="trace-top"><h3>Rotation</h3><span class="trace-val"><output id="val-rotation">–</output><small>rad/s</small></span></div>
+            <canvas class="strip-canvas" id="trace-rotation" aria-label="Rotation over the last 12 seconds"></canvas>
+            <small class="trace-foot" id="peak-rotation"></small>
+          </div>
+        </section>
 
         <div class="side">
           <section class="care dimmable" id="care" aria-labelledby="h-care">
@@ -241,18 +258,6 @@
             <div><dt>False alarms</dt><dd class="ticker" id="fact-fa">–</dd></div>
             <div><dt>Watching since</dt><dd id="fact-since">–</dd></div>
           </dl>
-          <section class="strip" aria-label="Movement from the motion sensor">
-            <div class="trace">
-              <div class="trace-top"><h3>Motion</h3><span class="trace-val"><output id="val-motion">–</output><small>m/s²</small></span></div>
-              <canvas class="strip-canvas" id="trace-motion" aria-label="Motion over the last 12 seconds"></canvas>
-              <small class="trace-foot" id="peak-motion"></small>
-            </div>
-            <div class="trace">
-              <div class="trace-top"><h3>Rotation</h3><span class="trace-val"><output id="val-rotation">–</output><small>rad/s</small></span></div>
-              <canvas class="strip-canvas" id="trace-rotation" aria-label="Rotation over the last 12 seconds"></canvas>
-              <small class="trace-foot" id="peak-rotation"></small>
-            </div>
-          </section>
           <section class="day-band" aria-labelledby="h-today">
             <header class="sec-head">
               <div><h3 id="h-today">Today</h3><p id="today-summary">–</p></div>
@@ -270,7 +275,7 @@
     <section class="view" id="view-events" aria-label="Events" hidden>
       <header class="view-head">
         <div><h2>Events</h2><p>Every possible fall, what happened next, and how fast someone responded.</p></div>
-        <a class="btn btn-quiet" href="/api/events.csv" download data-cap="export"><svg><use href="#i-download"/></svg>Export CSV</a>
+        <a class="btn btn-quiet" href="/api/events.csv" download data-cap="export export_care"><svg><use href="#i-download"/></svg>Export CSV</a>
       </header>
       <section class="week" id="week" aria-label="The last 7 days" hidden></section>
       <div class="seg" role="radiogroup" aria-label="Show" id="event-filter">
@@ -311,6 +316,7 @@
                 <button class="chip speed" id="inc-speed" type="button" title="Playback speed">1×</button>
               </div>
             </div>
+            <div class="inc-sev" id="inc-sev" hidden></div>
             <div class="incident-grid">
               <section>
                 <h4>What happened</h4>
@@ -392,6 +398,7 @@
           <div class="raw-key"><span><i style="--c: var(--t1)"></i>X</span><span><i style="--c: var(--t2)"></i>Y</span><span><i style="--c: var(--t3)"></i>Z</span><span class="muted">acceleration, m/s²</span></div>
           <dl class="facts" id="dev-phone-facts"></dl>
           <div class="hint" id="dev-phone-hint" hidden></div>
+          <div class="dev-loc" id="dev-loc" hidden></div>
         </article>
         <article class="device spot" id="dev-thermal">
           <header><svg class="dev-icon"><use href="#i-thermal"/></svg><div><h3 id="dev-thermal-title">Thermal sensor</h3><p class="dev-state" id="dev-thermal-state">–</p></div></header>
@@ -440,6 +447,7 @@
         <div><h2>Care log</h2><p id="care-intro">Check-ins, notes and alerts in one place, so everyone knows how the day went.</p></div>
         <button class="btn btn-quiet" data-invite data-cap="care_write" type="button"><svg><use href="#i-send"/></svg>Invite family</button>
       </header>
+      <section class="report" id="care-report" data-cap="care_write" data-care="centre" aria-label="Your residents"></section>
       <div class="care-layout">
         <aside class="care-side">
           <form class="composer spot" id="composer" data-cap="care_write" novalidate>
@@ -608,6 +616,33 @@
       </section>
     </section>
 
+    <section class="view" id="view-residents" aria-label="Residents" hidden>
+      <header class="view-head">
+        <div><h2>Residents</h2><p>Each resident's room and what matters if they fall. Mark the room the sensors are in, and choose who looks after them.</p></div>
+        <div class="head-actions"><button class="btn btn-primary" type="button" id="res-add"><svg><use href="#i-person"/></svg>Add a resident</button></div>
+      </header>
+      <ul class="res-list" id="res-list"></ul>
+      <p class="list-none" id="res-none" hidden>No residents yet. Add one for each room.</p>
+      <section class="report" id="res-report" aria-label="Report"></section>
+      <dialog class="invite-dlg person-dlg" id="res-dlg" aria-labelledby="res-title">
+        <form id="res-form" class="inv-step" novalidate>
+          <header class="pp-head"><h3 id="res-title">Add a resident</h3><button type="button" class="icon-btn" id="res-close" aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
+          <label class="field"><span>Name</span><input name="name" maxlength="60" autocomplete="off" placeholder="e.g. Mdm Tan Siew Lan"><small class="err" data-err="name"></small></label>
+          <label class="field"><span>Age <em>optional</em></span><input name="age" inputmode="numeric" maxlength="3" autocomplete="off"><small class="err" data-err="age"></small></label>
+          <div class="res-where">
+            <label class="field"><span>Block</span><input name="block" maxlength="20" autocomplete="off" placeholder="B"></label>
+            <label class="field"><span>Level</span><input name="floor" maxlength="20" autocomplete="off" placeholder="2"></label>
+            <label class="field"><span>Room</span><input name="room" maxlength="20" autocomplete="off" placeholder="12"><small class="err" data-err="room"></small></label>
+            <label class="field"><span>Bed <em>optional</em></span><input name="bed" maxlength="20" autocomplete="off"></label>
+          </div>
+          <fieldset class="res-checks"><legend>What matters if they fall</legend><div id="res-conditions"></div></fieldset>
+          <label class="field"><span>Other notes <em>optional</em></span><textarea name="notes" rows="2" maxlength="300" placeholder="e.g. Hard of hearing. Allergic to penicillin."></textarea></label>
+          <fieldset class="res-checks"><legend>Caregivers who look after them</legend><div id="res-carers"></div></fieldset>
+          <div class="btn-row"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-quiet" type="button" id="res-delete" hidden>Remove resident</button></div>
+        </form>
+      </dialog>
+    </section>
+
     <section class="view" id="view-settings" aria-label="Settings" hidden>
       <header class="view-head"><div><h2>Settings</h2><p>Changes to the room and its alerts save as you go.</p></div></header>
       <div class="settings-shell">
@@ -702,6 +737,7 @@
           <p class="field-help" id="sos-help">Shown on the alert screen, so whoever responds can call for help in one tap and tell the ambulance what it needs to know. Only the users who respond or look after them can see it.</p>
           <label class="field" data-setting="emergency_number"><span>Emergency number</span><input name="emergency_number" maxlength="20" inputmode="tel" autocomplete="off" placeholder="Type the number" data-picks="999|112"><small class="err" data-err="emergency_number"></small></label>
           <label class="field" data-setting="address"><span>Where to send help <em>optional</em></span><textarea name="address" rows="2" maxlength="200" autocomplete="off"></textarea><small>The address, which floor, and how to get in.</small><small class="err" data-err="address"></small></label>
+          <label class="field" data-setting="person_age"><span>Their age <em>optional</em></span><input name="person_age" maxlength="3" inputmode="numeric" autocomplete="off"><small>Used to judge how serious a fall is.</small><small class="err" data-err="person_age"></small></label>
           <label class="field" data-setting="medical_info"><span>Health information <em>optional</em></span><textarea name="medical_info" rows="3" maxlength="600" autocomplete="off" placeholder="e.g. Takes warfarin. Allergic to penicillin." data-picks-add="Diabetic|High blood pressure|Heart condition|Takes blood thinners|Dementia|Uses a walking aid|Hard of hearing"></textarea><small>Tap what applies, then add medicines and allergies: the first things paramedics ask.</small><small class="err" data-err="medical_info"></small></label>
           <label class="field" data-setting="doctor"><span>Doctor or clinic <em>optional</em></span><input name="doctor" maxlength="120" autocomplete="off" placeholder="e.g. Dr Lim, Klinik Melati, 03-1234 5678"><small class="err" data-err="doctor"></small></label>
         </fieldset>
@@ -731,6 +767,11 @@
           <div class="btn-row" data-cap="respond family_alerts"><button type="button" class="btn btn-quiet" id="test-sound">Play test sound</button><button type="button" class="btn btn-quiet" id="notify-btn">Allow notifications</button></div>
           <small class="note" id="notify-state" data-cap="respond family_alerts"></small>
           <div class="btn-row"><button class="btn btn-quiet" type="button" id="signout-2"><svg><use href="#i-logout"/></svg>Sign out of this device</button></div>
+        </fieldset>
+        <fieldset class="spot" id="set-phone">
+          <legend>Phone alerts</legend>
+          <p class="field-help">Get alerts on your phone, even when it's locked and Kinemera isn't open. <span id="pa-what"></span></p>
+          <div class="pa" id="phone-alerts"></div>
         </fieldset>
         <fieldset class="spot" id="set-details">
           <legend>Your details</legend>
@@ -775,25 +816,28 @@
 
 <div class="takeover" id="sheet" hidden>
   <div class="takeover-inner" role="alertdialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-detail">
+    <div class="silent" id="sheet-silent" role="alert" hidden>
+      <svg><use href="#i-bell-off"/></svg>
+      <p><b id="silent-title">The alarm is silent on this device</b><span id="silent-detail">Your browser needs one tap first.</span></p>
+      <button class="btn btn-white" type="button" id="silent-fix">Turn on sound</button>
+    </div>
     <div class="takeover-text">
       <p class="takeover-kicker"><svg><use href="#i-alert"/></svg><span id="sheet-kicker">Living Room</span></p>
       <h2 class="fit" id="sheet-title">Fall detected</h2>
       <p class="sheet-now sheet-said" id="sheet-said" hidden><span>They said: <b id="sheet-said-word"></b></span><span class="voice-sim" data-voice-sim></span></p>
+      <div class="sheet-resident" id="sheet-resident" hidden></div>
       <p id="sheet-detail">–</p>
       <p class="sheet-now" id="sheet-now" hidden><i aria-hidden="true"></i><span>Right now: <b id="sheet-now-word"></b></span></p>
       <div class="takeover-timer"><b id="sheet-timer">0:00</b><span>since the alert</span></div>
-      <div class="silent" id="sheet-silent" role="alert" hidden>
-        <svg><use href="#i-bell-off"/></svg>
-        <p><b id="silent-title">The alarm is silent on this device</b><span id="silent-detail">Your browser needs one tap first.</span></p>
-        <button class="btn btn-white" type="button" id="silent-fix">Turn on sound</button>
-      </div>
       <div class="takeover-actions">
         <button class="btn btn-white" id="sheet-ack">I'm on it</button>
         <button class="btn btn-outline-white" id="sheet-cancel">It's a false alarm</button>
       </div>
       <div class="sheet-say" id="sheet-say" hidden><p>Say in the room</p>
         <div class="btn-row"><button class="btn btn-outline-white btn-sm" type="button" data-say="on_way">On my way</button><button class="btn btn-outline-white btn-sm" type="button" data-say="stay_still">Stay still, help is coming</button></div></div>
+      <div class="sheet-sos" id="sheet-sos" hidden></div>
       <ul class="sheet-contacts" id="sheet-contacts" hidden></ul>
+      <div class="sheet-plan" id="sheet-plan" hidden></div>
       <details class="sheet-info" id="sheet-info" hidden>
         <summary><svg><use href="#i-siren"/></svg>For the ambulance</summary>
         <dl id="sheet-info-list"></dl>
@@ -812,13 +856,19 @@
   <i class="tab-ind" id="tab-ind" aria-hidden="true"></i>
   <a href="#/monitor" data-nav="monitor"><svg><use href="#i-monitor"/></svg>Home</a>
   <a href="#/events" data-nav="events"><svg><use href="#i-events"/></svg>Events</a>
-  <a href="#/care" data-nav="care" data-cap="care_read"><svg><use href="#i-notebook"/></svg>Care</a>
+  <a href="#/care" data-nav="care" data-cap="care_read"><svg><use href="#i-notebook"/></svg>Care<b class="tab-badge" id="tab-care-badge" hidden></b></a>
   <a href="#/devices" data-nav="devices" data-cap="devices"><svg><use href="#i-devices"/></svg>Devices</a>
   <a href="#/users" data-nav="users" data-cap="manage_users"><svg><use href="#i-users"/></svg>Users</a>
+  <a href="#/residents" data-nav="residents" data-cap="manage_users" data-care="centre"><svg><use href="#i-bed"/></svg>Residents</a>
   <a href="#/settings" data-nav="settings"><svg><use href="#i-settings"/></svg>Settings</a>
 </nav>
 
 <div class="toast" id="toast" role="status" hidden></div>
+
+<div class="tour" id="tour" hidden>
+  <div class="tour-hole" id="tour-hole" aria-hidden="true"></div>
+  <section class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title"></section>
+</div>
 
 <aside class="ember-tip" id="ember-tip" aria-labelledby="ember-tip-text" hidden>
   <span class="ember-art" aria-hidden="true"><img src="{{ url_for('static', filename='ember/ember-look-right.svg') }}" alt="" width="40" height="42" data-mood="look-right"></span>

@@ -39,6 +39,20 @@ for mode in ("home", "centre"):
                        env={**os.environ, "KINEMERA_SITE": site, "PYTHONIOENCODING": "utf-8"})
     failed += r.returncode != 0
     shutil.rmtree(folder, ignore_errors=True)
+site = "_test_alerts"
+folder = ROOT / "data" / "sites" / site
+shutil.rmtree(folder, ignore_errors=True)
+print("\n=== phone alerts ===")
+failed += subprocess.run([sys.executable, str(ROOT / "tests" / "test_alerts.py")], cwd=ROOT,
+                         env={**os.environ, "KINEMERA_SITE": site, "PYTHONIOENCODING": "utf-8"}).returncode != 0
+shutil.rmtree(folder, ignore_errors=True)
+site = "_test_residents"
+folder = ROOT / "data" / "sites" / site
+shutil.rmtree(folder, ignore_errors=True)
+print("\n=== rooms, residents, severity and the report ===")
+failed += subprocess.run([sys.executable, str(ROOT / "tests" / "test_residents.py")], cwd=ROOT,
+                         env={**os.environ, "KINEMERA_SITE": site, "PYTHONIOENCODING": "utf-8"}).returncode != 0
+shutil.rmtree(folder, ignore_errors=True)
 site = "_test_voice"
 folder = ROOT / "data" / "sites" / site
 shutil.rmtree(folder, ignore_errors=True)

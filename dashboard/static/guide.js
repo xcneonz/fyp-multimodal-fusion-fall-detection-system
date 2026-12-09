@@ -399,6 +399,8 @@ function renderHelp() {
         </section>
         ${can("configure") ? `<section class="help-card spot" aria-labelledby="h-setup"><h3 id="h-setup">Guided setup</h3><p>${setupLine || "One step at a time, checked with your own sensors."}</p>
           <button class="btn btn-quiet" type="button" id="help-setup"><svg>${use("i-list")}</svg>Open the guided setup</button></section>` : ""}
+        ${TOUR.t ? `<section class="help-card spot" aria-labelledby="h-tour"><h3 id="h-tour">A tour of Kinemera</h3><p>${TOUR.t.state === "done" ? "Go through each page you use again, one step at a time." : `${TOUR.t.steps.length} short steps, about a minute.`}</p>
+          <button class="btn btn-quiet" type="button" id="help-tour">${TOUR.t.state === "skipped" && TOUR.t.step ? "Carry on with the tour" : "Take the tour"}</button></section>` : ""}
         <section class="help-card spot" aria-labelledby="h-tips"><h3 id="h-tips">Tips from Ember</h3><p id="help-tips-state">${EM.on === false ? "Tips are off." : "Tips are on. Each one shows once, the first time you open a page."}</p>
           <button class="btn btn-quiet" type="button" id="help-tips">Show tips again</button></section>
       </aside>
@@ -420,6 +422,7 @@ function renderHelp() {
     vid.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
   });
   $("help-setup")?.addEventListener("click", () => openSetup());
+  $("help-tour")?.addEventListener("click", () => startTour(TOUR.t.state === "skipped" ? TOUR.t.step : 0));
   $("help-tips").addEventListener("click", async () => {
     await setTips(true);
     $("help-tips-state").textContent = "Tips are back on. I'll point things out again as you go.";
@@ -437,15 +440,133 @@ async function setTips(on) {
 $("tips-on").addEventListener("change", (e) => setTips(e.target.checked).then(() => toast(e.target.checked ? "Tips are on" : "Tips are off. Turn them back on here, or from Help.")));
 
 async function emberTip(view) {
-  if (alertOpen() || view === "setup" || view === "help") return;
+  if (alertOpen() || TOUR.on || view === "setup" || view === "help") return;
   EM.asked = view;
-  const r = await fetch(`/api/guide/tip?page=${encodeURIComponent(view)}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  if (!r || EM.asked !== view || S.view !== view) return;
+  const [r] = await Promise.all([
+    fetch(`/api/guide/tip?page=${encodeURIComponent(view)}`).then((x) => (x.ok ? x.json() : null)).catch(() => null),
+    TOUR.loaded ? null : loadTour(),
+  ]);
+  if (!r || EM.asked !== view || S.view !== view || TOUR.on) return;
   EM.on = r.tips_on; $("tips-on").checked = !!EM.on;
   if (r.paused || alertOpen()) return;
   if (r.welcome && !EM.welcomed) return showWelcome(r.welcome);
-  if (r.tip) setTimeout(() => { if (S.view === view) showTip(r.tip); }, 600);
+  if (TOUR.t && TOUR.t.state === "running") return startTour(TOUR.t.step);
+  if (TOUR.t && TOUR.t.state !== "done" && !tourOffered()) return offerTour();
+  if (r.tip) setTimeout(() => { if (S.view === view && !TOUR.on) showTip(r.tip); }, 600);
 }
+
+const TOUR = { t: null, i: 0, on: false, paused: false, loaded: false, offer: false, target: null };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function loadTour() {
+  const r = await fetch("/api/guide/tour").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  TOUR.loaded = true;
+  TOUR.t = r && r.steps ? r : null;
+  return TOUR.t;
+}
+function saveTour(state) {
+  if (TOUR.t) TOUR.t.state = state;
+  post("/api/guide/tour", { step: TOUR.i, state }).catch(() => {});
+}
+function tourOffered() { try { return sessionStorage.getItem("kinemera.tourOffered") === "1"; } catch (e) { return true; } }
+function markOffered() { try { sessionStorage.setItem("kinemera.tourOffered", "1"); } catch (e) { } }
+async function startTour(i = 0) {
+  if (!TOUR.loaded) await loadTour();
+  if (!TOUR.t || alertOpen()) return;
+  hideTip(); markOffered();
+  Object.assign(TOUR, { on: true, paused: false, offer: false, i: Math.min(i, TOUR.t.steps.length - 1) });
+  document.body.classList.add("touring");
+  saveTour("running");
+  showTourStep();
+}
+async function showTourStep() {
+  if (!TOUR.on) return;
+  if (alertOpen()) return pauseTour();
+  const st = TOUR.t.steps[TOUR.i], i = TOUR.i;
+  $("tour").hidden = false;
+  if (S.view !== st.view) { location.hash = `#/${st.view}`; await wait(450); }
+  if (!TOUR.on || TOUR.i !== i) return;
+  const target = st.at ? [...document.querySelectorAll(st.at)].find((x) => x.offsetParent && x.getBoundingClientRect().width) || null : null;
+  TOUR.target = target;
+  if (target) target.scrollIntoView({ block: target.offsetHeight > innerHeight * 0.6 ? "start" : "center", behavior: "auto" });
+  renderTourCard(st);
+  await wait(reduceMotion ? 30 : 380);
+  if (TOUR.on && TOUR.i === i) placeTour();
+}
+function renderTourCard(st) {
+  const n = TOUR.t.steps.length, last = TOUR.i === n - 1, room = (S.settings && S.settings.room_name) || "Living room";
+  const action = st.do === "duty" && !onDutyNow() ? `<button class="btn btn-primary" type="button" data-tour="duty">Go on duty</button>`
+    : st.do === "practice" ? "" : `<button class="btn btn-primary" type="button" data-tour="next">${last ? "Finish" : "Next"}</button>`;
+  $("tour-card").innerHTML = `<div class="tour-top">${ember.img(last ? "happy" : "open", 36)}<p class="tour-count">Step ${TOUR.i + 1} of ${n}</p>
+      ${last ? "" : `<button class="link tour-skip" type="button" data-tour="skip">Skip for now</button>`}</div>
+    <h3 id="tour-title">${esc(st.title)}</h3><p class="tour-text">${esc(st.text)}</p>
+    ${st.do === "practice" ? `<div class="tour-practice" role="group" aria-label="Practice alarm">
+        <span class="tour-practice-tag">Practice, not a real alert</span><b>Fall detected</b><span>${esc(room)}, just now</span>
+        <button class="btn btn-white" type="button" data-tour="ack">I'm on it</button></div>` : ""}
+    <div class="tour-btns">${TOUR.i ? `<button class="btn btn-quiet" type="button" data-tour="back">Back</button>` : "<span></span>"}${action}</div>`;
+  ($("tour-card").querySelector("[data-tour=duty], [data-tour=ack], [data-tour=next]") || $("tour-card").querySelector("button"))?.focus({ preventScroll: true });
+}
+function offerTour() {
+  markOffered();
+  const t = TOUR.t, started = t.state === "skipped" && t.step > 0;
+  Object.assign(TOUR, { on: true, offer: true, paused: false, target: null });
+  document.body.classList.add("touring");
+  $("tour").hidden = false;
+  $("tour-card").innerHTML = `<div class="tour-top">${ember.img("open", 36)}<p class="tour-count">${started ? `Step ${t.step + 1} of ${t.steps.length}` : "A quick tour"}</p></div>
+    <h3 id="tour-title">${started ? "Shall we finish the tour?" : "Want me to show you around?"}</h3>
+    <p class="tour-text">${started ? "You stopped part-way last time. It only takes a minute." : "I'll go through each page you use, one step at a time. It takes about a minute."}</p>
+    <div class="tour-btns"><button class="btn btn-quiet" type="button" data-tour="later">Not now</button><button class="btn btn-primary" type="button" data-tour="go">${started ? "Carry on" : "Show me around"}</button></div>`;
+  $("tour-card").querySelector("[data-tour=go]").focus({ preventScroll: true });
+  placeTour();
+}
+function placeTour() {
+  const hole = $("tour-hole"), card = $("tour-card"), t = TOUR.target;
+  if (!TOUR.on || $("tour").hidden) return;
+  const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--z")) || 1, pad = 6;
+  const r = t && t.isConnected ? t.getBoundingClientRect() : null;
+  hole.dataset.none = r ? "0" : "1";
+  if (r) Object.assign(hole.style, { top: `${(r.top - pad) / z}px`, left: `${(r.left - pad) / z}px`, width: `${(r.width + 2 * pad) / z}px`, height: `${(r.height + 2 * pad) / z}px` });
+  const phone = innerWidth < 720;
+  card.dataset.place = phone ? "bottom" : "float";
+  if (phone) { card.style.top = card.style.left = ""; return; }
+  const cw = card.offsetWidth * z, ch = card.offsetHeight * z;
+  let top = (innerHeight - ch) / 2, left = (innerWidth - cw) / 2;
+  if (r) {
+    top = r.bottom + 16 + ch <= innerHeight - 16 ? r.bottom + 16 : r.top - 16 - ch >= 16 ? r.top - 16 - ch : innerHeight - ch - 24;
+    left = Math.min(Math.max(16, r.left), innerWidth - cw - 16);
+  }
+  card.style.top = `${Math.max(16, top) / z}px`; card.style.left = `${left / z}px`;
+}
+addEventListener("resize", placeTour);
+addEventListener("scroll", placeTour, { passive: true });
+function pauseTour() { TOUR.paused = true; $("tour").hidden = true; }
+function endTour(state) {
+  Object.assign(TOUR, { on: false, paused: false, offer: false, target: null });
+  $("tour").hidden = true;
+  document.body.classList.remove("touring");
+  saveTour(state);
+  if (state === "done") { if (S.view !== "monitor") location.hash = "#/monitor"; toast("That's the tour. Take it again any time from Help."); }
+  if (state === "skipped") toast("No problem. I'll offer the tour next time you sign in, or start it from Help.", "info");
+}
+$("tour-card").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-tour]");
+  if (!b) return;
+  const a = b.dataset.tour;
+  if (a === "go") return startTour(TOUR.t.state === "skipped" ? TOUR.t.step : 0);
+  if (a === "later") { TOUR.i = TOUR.t.step || 0; return endTour("skipped"); }
+  if (a === "skip") return endTour("skipped");
+  if (a === "back") { TOUR.i = Math.max(0, TOUR.i - 1); saveTour("running"); return showTourStep(); }
+  if (a === "duty") { b.disabled = true; await setDuty(true); }
+  if (a === "ack") toast("That's it. In a real alert, everyone else now sees you're on your way.", "info");
+  if (TOUR.i >= TOUR.t.steps.length - 1) return endTour("done");
+  TOUR.i++; saveTour("running"); showTourStep();
+});
+$("tour-card").addEventListener("keydown", (e) => {
+  if (e.key !== "Tab") return;
+  const f = [...$("tour-card").querySelectorAll("button, a[href]")].filter((x) => x.offsetParent);
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+});
 
 function showTip(t) {
   if (alertOpen() || S.view === "setup" || document.querySelector("dialog[open]")) return;
@@ -462,15 +583,17 @@ function showTip(t) {
 function placeTip() {
   const box = $("ember-tip"), t = EM.target;
   if (box.hidden || !t) return;
-  const r = t.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight, gap = 12;
+  const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--z")) || 1;
+  const r = t.getBoundingClientRect(), bw = box.offsetWidth * z, bh = box.offsetHeight * z, gap = 12;
   const below = r.bottom + gap + bh < innerHeight - 80 || r.top < bh + gap + 70;
   const top = (below ? r.bottom + gap : r.top - gap - bh) + scrollY;
   const left = Math.max(16, Math.min(innerWidth - bw - 16, r.left + Math.min(24, r.width / 2) - 22)) + scrollX;
-  box.style.top = `${Math.round(top)}px`; box.style.left = `${Math.round(left)}px`;
+  box.style.top = `${Math.round(top / z)}px`; box.style.left = `${Math.round(left / z)}px`;
   box.dataset.side = below ? "below" : "above";
-  box.style.setProperty("--ax", `${Math.round(Math.max(18, Math.min(bw - 18, r.left + Math.min(24, r.width / 2) - (left - scrollX))))}px`);
+  box.style.setProperty("--ax", `${Math.round(Math.max(18, Math.min(bw - 18, r.left + Math.min(24, r.width / 2) - (left - scrollX))) / z)}px`);
 }
 addEventListener("resize", placeTip);
+new ResizeObserver(() => placeTip()).observe(document.body);
 function hideTip() {
   $("ember-tip").hidden = true;
   EM.target?.removeAttribute("data-ember-at");
@@ -486,21 +609,32 @@ function showWelcome(cards) {
   const d = $("welcome-dlg");
   if (d.open || alertOpen()) return;
   EM.welcomed = true;
+  const tour = !!(TOUR.t && !TOUR.t.state);
   $("welcome-body").innerHTML = `${ember.img("happy", 56)}
     <h3 id="welcome-title">Welcome, ${esc(firstName(ME.name) || "there")}</h3>
     <p class="muted">I'm Ember. Here's what you'll see and do here.</p>
     <ol class="welcome-cards">${cards.map((c, i) => `<li><span class="g-dot" aria-hidden="true">${i + 1}</span><span><b>${esc(c.title)}</b>${esc(c.text)}</span></li>`).join("")}</ol>
-    <button class="btn btn-primary btn-block" type="button" id="welcome-go">Got it</button>
+    ${tour ? `<button class="btn btn-primary btn-block" type="button" id="welcome-go">Show me around</button>
+      <button class="btn btn-quiet btn-block" type="button" id="welcome-skip">Skip for now</button>`
+      : `<button class="btn btn-primary btn-block" type="button" id="welcome-go">Got it</button>`}
     <p class="welcome-foot">You'll find all of this again under Help, in your account menu.</p>`;
   d.returnValue = "";
   d.showModal();
   ember.hop(d.querySelector(".ember-art"));
   $("welcome-go").focus();
-  $("welcome-go").addEventListener("click", () => d.close());
+  $("welcome-go").addEventListener("click", () => d.close(tour ? "tour" : ""));
+  $("welcome-skip")?.addEventListener("click", () => d.close("skip"));
 }
 $("welcome-dlg").addEventListener("close", (e) => {
-  if (e.target.returnValue === "alert") return;
+  const how = e.target.returnValue;
+  if (how === "alert") return;
   post("/api/guide/tip", { welcomed: true }).catch(() => {});
+  if (TOUR.t && !TOUR.t.state) {
+    markOffered();
+    if (how === "tour") return startTour(0);
+    TOUR.i = 0; saveTour("skipped");
+    toast("No problem. I'll offer the tour next time you sign in, or start it from Help.", "info");
+  }
   setTimeout(() => emberTip(S.view), 300);
 });
 
@@ -508,15 +642,20 @@ socket.on("status", () => {
   if (alertOpen()) {
     hideTip();
     if ($("welcome-dlg").open) { EM.welcomed = false; $("welcome-dlg").close("alert"); }
+    if (TOUR.on && !TOUR.paused) pauseTour();
+  } else if (TOUR.on && TOUR.paused) {
+    TOUR.paused = false;
+    if (TOUR.offer) { $("tour").hidden = false; placeTour(); } else showTourStep();
   }
   if (S.view === "setup") setupStatus();
 });
 
 function onView(v) {
+  if (TOUR.on && !TOUR.paused && !TOUR.offer && TOUR.t && TOUR.t.steps[TOUR.i].view !== v) return showTourStep();
   hideTip();
   if (v !== "setup") { stopStep(); SU.step = null; delete document.body.dataset.suStep; }
   if (v === "setup") enterSetup();
-  if (v === "help") { renderHelp(); if (can("configure") && !G.setup) loadGuide().then(() => S.view === "help" && renderHelp()); }
+  if (v === "help") { renderHelp(); if ((can("configure") && !G.setup) || !TOUR.loaded) Promise.all([can("configure") && !G.setup ? loadGuide() : null, TOUR.loaded ? null : loadTour()]).then(() => S.view === "help" && renderHelp()); }
   emberTip(v);
 }
 onView(S.view);

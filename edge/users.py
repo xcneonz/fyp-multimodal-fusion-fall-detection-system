@@ -20,10 +20,10 @@ CAPS = {
     "admin": {"monitor", "incidents", "manage_users", "invite", "configure", "devices", "test_alert",
               "export", "audit", "heat_sensor"},
     "caregiver": {"monitor", "incidents", "respond", "false_alarm", "duty", "care_read", "care_write",
-                  "incident_notes", "invite", "heat_sensor", "room_settings", "test_alert", "devices"},
+                  "incident_notes", "invite", "heat_sensor", "room_settings", "test_alert", "devices", "location", "export_care"},
     "family_centre": {"incidents", "family_alerts", "care_read", "request_checkin"},
-    "family_home": {"monitor", "incidents", "respond", "false_alarm", "heat_view"},
-    "family_home_primary": {"monitor", "incidents", "respond", "false_alarm", "manage_users", "invite", "configure",
+    "family_home": {"monitor", "incidents", "respond", "false_alarm", "heat_view", "location"},
+    "family_home_primary": {"monitor", "incidents", "respond", "false_alarm", "manage_users", "invite", "configure", "location",
                             "devices", "test_alert", "export", "heat_sensor", "heat_view"},
 }
 DEV_CAPS = {"admin": {"research", "false_alarm"}}
@@ -129,8 +129,14 @@ def init():
             expires_ts REAL NOT NULL,
             used_ts    REAL
         )""")
+        c.execute("CREATE TABLE IF NOT EXISTS care_reads (user_id INTEGER PRIMARY KEY, seen_ts REAL NOT NULL)")
+        if "resident_id" not in {r[1] for r in c.execute("PRAGMA table_info(notes)")}:
+            c.execute("ALTER TABLE notes ADD COLUMN resident_id INTEGER")
     homes.init()
     guide.init()
+    from edge import alerts, residents
+    alerts.init()
+    residents.init()
 
 
 PUBLIC = ("id", "username", "name", "role", "phone", "relationship", "active", "on_duty", "is_primary",
@@ -441,8 +447,9 @@ def audit_log(limit=300, home=None):
 
 def add_note(user, kind, text, event_id=None):
     with _lock, _conn() as c:
-        cur = c.execute("INSERT INTO notes (ts, user_id, author, role, kind, text, event_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (time.time(), user["id"], user["name"], user["role"], kind, text.strip()[:600], event_id))
+        cur = c.execute("INSERT INTO notes (ts, user_id, author, role, kind, text, event_id, resident_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (time.time(), user["id"], user["name"], user["role"], kind, text.strip()[:600], event_id,
+                         _db.here.get("resident") if user.get("home_id") is None else None))
         return cur.lastrowid
 
 
@@ -477,6 +484,32 @@ def notes_for_events(ids):
     for r in rows:
         out.setdefault(r["event_id"], []).append(dict(r))
     return out
+
+
+def care_seen(user_id):
+    with _lock, _conn() as c:
+        r = c.execute("SELECT seen_ts FROM care_reads WHERE user_id = ?", (user_id,)).fetchone()
+    return r["seen_ts"] if r else 0.0
+
+
+def mark_care_seen(user_id, ts=None):
+    with _lock, _conn() as c:
+        c.execute("INSERT INTO care_reads (user_id, seen_ts) VALUES (?, ?) "
+                  "ON CONFLICT(user_id) DO UPDATE SET seen_ts = MAX(seen_ts, excluded.seen_ts)", (user_id, ts or time.time()))
+
+
+def inbox(user_id):
+    """What's new in the care log for one account since it last looked, and its own latest request."""
+    seen = care_seen(user_id)
+    with _lock, _conn() as c:
+        new = c.execute("SELECT COUNT(*) FROM notes WHERE kind IN ('checkin', 'note', 'request') AND ts > ? "
+                        "AND (user_id IS NULL OR user_id != ?)", (seen, user_id)).fetchone()[0]
+        replies = c.execute("SELECT id, ts, text, done_ts, done_by, done_text FROM notes WHERE kind = 'request' AND user_id = ? "
+                            "AND done_ts IS NOT NULL AND done_ts > ? ORDER BY done_ts DESC", (user_id, seen)).fetchall()
+        waiting = c.execute("SELECT id, ts, text FROM notes WHERE kind = 'request' AND user_id = ? AND done_ts IS NULL "
+                            "ORDER BY ts DESC LIMIT 1", (user_id,)).fetchone()
+    return {"seen_ts": seen, "unread": new + len(replies), "reply": dict(replies[0]) if replies else None,
+            "waiting": dict(waiting) if waiting else None}
 
 
 def care_summary(home=None):

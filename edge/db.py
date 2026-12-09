@@ -26,12 +26,14 @@ DEFAULT_SETTINGS = {
     "voice_checkin": True,
     "voice": "jenny",
     "sensors_at": None,
+    "resident_id": None,
+    "person_age": None,
 }
-PRIVATE_SETTINGS = ("address", "medical_info", "doctor")
+PRIVATE_SETTINGS = ("address", "medical_info", "doctor", "person_age")
 RETIRED_SETTINGS = ("escalate_if_no_duty",)
 
 _lock = threading.Lock()
-here = {"home": None}
+here = {"home": None, "resident": None}
 
 VERIFYING, CONFIRMED, ACKNOWLEDGED, RECOVERED, CANCELLED, INTERRUPTED = (
     "verifying", "confirmed", "acknowledged", "recovered", "cancelled", "interrupted")
@@ -79,7 +81,7 @@ def init_db():
         for col, kind in (("after_fall", "TEXT"), ("posture", "TEXT"), ("resolved_ts", "REAL"),
                           ("responder", "TEXT"), ("escalated_ts", "REAL"), ("escalate_reason", "TEXT"),
                           ("outcome", "TEXT"), ("outcome_ts", "REAL"), ("outcome_by", "TEXT"),
-                          ("voice", "TEXT")):
+                          ("voice", "TEXT"), ("resident_id", "INTEGER")):
             if col not in cols:
                 c.execute(f"ALTER TABLE events ADD COLUMN {col} {kind}")
         for table in ("events", "notices", "activity", "activity_state"):
@@ -107,9 +109,10 @@ def save_settings(changes):
 def log_event(room, peak_accel, detector, confidence=None):
     with _lock, _conn() as c:
         cur = c.execute(
-            "INSERT INTO events (ts, room, event_type, status, peak_accel, confidence, detector, home_id) "
-            "VALUES (?, ?, 'possible_fall', ?, ?, ?, ?, ?)",
-            (time.time(), room, VERIFYING, peak_accel, confidence, detector, here["home"]))
+            "INSERT INTO events (ts, room, event_type, status, peak_accel, confidence, detector, home_id, resident_id) "
+            "VALUES (?, ?, 'possible_fall', ?, ?, ?, ?, ?, ?)",
+            (time.time(), room, VERIFYING, peak_accel, confidence, detector, here["home"],
+             here.get("resident") if here["home"] is None else None))
         return cur.lastrowid
 
 

@@ -141,8 +141,8 @@ $("theme-pick").addEventListener("click", (e) => {
 });
 darkQuery.addEventListener("change", () => { if (themePref() === "auto") applyTheme("auto"); });
 
-const VIEWS = ["monitor", "events", "care", "record", "devices", "model", "users", "settings", "setup", "help"];
-const VIEW_CAPS = { care: "care_read", record: "research", model: "research", devices: "devices", users: "manage_users", setup: "configure" };
+const VIEWS = ["monitor", "events", "care", "record", "devices", "model", "users", "residents", "settings", "setup", "help"];
+const VIEW_CAPS = { care: "care_read", record: "research", model: "research", devices: "devices", users: "manage_users", residents: "manage_users", setup: "configure" };
 const canSee = (v) => !VIEW_CAPS[v] || can(VIEW_CAPS[v]);
 function route() {
   if (location.hash === "#/people") return history.replaceState(null, "", "#/users"), route();
@@ -172,6 +172,8 @@ function showView(next) {
   if (S.view === "users") loadPeople();
   if (S.view === "model") loadModels();
   if (S.view === "monitor") loadActivity();
+  if (S.view === "care") { careSeen(); if (can("care_write") && !HOME) loadReport($("care-report")); }
+  if (S.view === "residents") loadResidents();
   if (S.status) renderStatus();
   requestAnimationFrame(() => { resizeCanvases(); watchSegs(); });
   if (S.view === "monitor") redrawThermal();
@@ -263,7 +265,7 @@ function currentState() {
 }
 
 const HOW_NOW = {
-  "AI model": (al) => `The AI saw what looks like a fall at ${hm(al.started)}${al.confidence ? ` (${Math.round(al.confidence * 100)}% sure)` : ""}.`,
+  "AI model": (al) => `What looks like a fall at ${hm(al.started)}.`,
   "motion sensor": (al) => `The motion sensor felt a hard fall and they've stayed down since ${hm(al.started)}, out of the thermal sensor's view.`,
   "impact + posture": (al) => `A hard impact at ${hm(al.started)}, then down on the floor.`,
   "lying rule": () => "Lying still on the floor, with no hard impact.",
@@ -474,7 +476,7 @@ function renderStatus() {
   renderSaid(state);
   $("stage").style.setProperty("--drain", d.count && d.count.progress !== undefined ? d.count.progress : look === "confirmed" ? 100 : 0);
   if ($("hero-actions").dataset.key !== d.actions) { $("hero-actions").innerHTML = d.actions; $("hero-actions").dataset.key = d.actions; }
-  const dim = state === "verifying" ? [".act", ".under", ".journal", ".quick", ".care"] : state === "offline" ? [".act", ".under"] : [];
+  const dim = state === "verifying" ? [".act", ".strip", ".under", ".journal", ".quick", ".care"] : state === "offline" ? [".act", ".strip", ".under"] : [];
   document.querySelectorAll("#view-monitor .dimmable").forEach((el) => {
     const on = dim.some((sel) => el.matches(sel));
     if (el.classList.contains("dimmed") !== on) { el.classList.toggle("dimmed", on); el.inert = on; }
@@ -503,6 +505,7 @@ function renderStatus() {
   }
 
   renderSheet(state, d);
+  if (can("location")) renderLocation();
 
   const titles = { watch: "Lying down", verifying: "Possible fall", confirmed: look === "confirmed" ? "FALL DETECTED" : "Possible fall",
     responding: "Responding", news: "Urgent: a fall", paused: "Not watching", offline: "Disconnected", recording: "Recording" };
@@ -601,13 +604,13 @@ function renderSheet(state, d) {
   if (n) { $("sheet-now-word").textContent = n.word; $("sheet-now").dataset.tone = n.up ? "ok" : ""; }
   const people = HOME ? [...(care.admins || []), ...(care.family || []), ...(care.caregivers || [])].filter((p) => p.id !== ME.id) : [];
   const withPhone = people.filter((p) => p.phone), sos = (S.emergency || {}).emergency_number;
-  const key = JSON.stringify([withPhone, sos]);
+  const key = JSON.stringify(withPhone);
   if ($("sheet-contacts").dataset.key !== key) {
     $("sheet-contacts").dataset.key = key;
-    $("sheet-contacts").innerHTML = (sos ? `<li class="sos"><a href="tel:${esc(sos.replace(/[^+\d]/g, ""))}"><svg>${use("i-siren")}</svg><span><b>Emergency services</b>Ambulance</span><em>${esc(sos)}</em></a></li>` : "")
-      + withPhone.map((p) => `<li><a href="tel:${esc(p.phone.replace(/[^+\d]/g, ""))}"><svg>${use("i-call")}</svg><span><b>${esc(p.name)}</b>${esc(p.relationship || "Family")}</span><em>${esc(p.phone)}</em></a></li>`).join("");
+    $("sheet-contacts").innerHTML = withPhone.map((p) => `<li><a href="tel:${esc(p.phone.replace(/[^+\d]/g, ""))}"><svg>${use("i-call")}</svg><span><b>${esc(p.name)}</b>${esc(p.relationship || "Family")}</span><em>${esc(p.phone)}</em></a></li>`).join("");
   }
-  $("sheet-contacts").hidden = !withPhone.length && !sos;
+  $("sheet-contacts").hidden = !withPhone.length;
+  renderSheetResident(sos);
   const e = S.emergency || {}, info = [["Who", e.person_name], ["Where", e.address], ["Health", e.medical_info], ["Doctor", e.doctor]];
   const infoKey = JSON.stringify(info);
   if ($("sheet-info").dataset.key !== infoKey) {
@@ -629,6 +632,166 @@ function renderSheet(state, d) {
 function loadEmergency() {
   if (!["respond", "configure", "care_read"].some(can)) return;
   fetch("/api/emergency").then((r) => (r.ok ? r.json() : null)).then((e) => { if (e) { S.emergency = e; if (S.status) renderStatus(); } }).catch(() => {});
+  if (!HOME && (can("respond") || can("manage_users")))
+    fetch("/api/resident/now").then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) { S.resident = x; if (S.status) renderStatus(); } }).catch(() => {});
+}
+const RS = { list: [], watching: null, conditions: {}, caregivers: [], edit: null, days: 7 };
+async function loadResidents() {
+  const r = await fetch("/api/residents").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!r) return;
+  Object.assign(RS, { list: r.residents, watching: r.watching, conditions: r.conditions || {}, caregivers: r.caregivers || [] });
+  renderResidents();
+  loadReport($("res-report"));
+}
+function renderResidents() {
+  const names = Object.fromEntries(RS.caregivers.map((c) => [c.id, c.name]));
+  $("res-none").hidden = RS.list.length > 0;
+  $("res-list").innerHTML = RS.list.map((r) => {
+    const here = r.id === RS.watching;
+    return `<li class="res spot${here ? " here" : ""}">
+      <div class="res-main"><b>${esc(r.name)}${r.age ? `, ${r.age}` : ""}</b><span>${esc(r.where)}</span>
+        ${r.conditions.length ? `<small>${esc(r.conditions.map((k) => RS.conditions[k]).join(", "))}</small>` : ""}
+        <small class="muted">${r.caregivers.length ? `Looked after by ${esc(listNames(r.caregivers.map((id) => names[id]).filter(Boolean)))}` : "No caregiver assigned yet"}</small></div>
+      <div class="res-acts">${here ? `<span class="tag-s" data-tone="ok">Sensors here</span>` : `<button class="btn btn-quiet btn-sm" type="button" data-watch="${r.id}">The sensors are in this room</button>`}
+        <button class="btn btn-quiet btn-sm" type="button" data-edit="${r.id}">Edit</button></div></li>`;
+  }).join("");
+}
+function openResident(r) {
+  RS.edit = r ? r.id : null;
+  const f = $("res-form");
+  f.reset();
+  f.querySelectorAll("[data-err]").forEach((e) => (e.textContent = ""));
+  $("res-title").textContent = r ? `Edit ${r.name}` : "Add a resident";
+  $("res-delete").hidden = !r;
+  for (const k of ["name", "age", "block", "floor", "room", "bed", "notes"]) f[k].value = r ? (r[k] ?? "") : "";
+  $("res-conditions").innerHTML = Object.entries(RS.conditions).map(([k, t]) => `<label class="check"><input type="checkbox" name="cond" value="${k}"${r && r.conditions.includes(k) ? " checked" : ""}><span>${esc(t)}</span></label>`).join("");
+  $("res-carers").innerHTML = RS.caregivers.length ? RS.caregivers.map((c) => `<label class="check"><input type="checkbox" name="carer" value="${c.id}"${r && r.caregivers.includes(c.id) ? " checked" : ""}><span>${esc(c.name)}</span></label>`).join("")
+    : `<p class="muted">No caregivers yet. Add them on the Users page.</p>`;
+  $("res-dlg").showModal();
+  f.name.focus();
+}
+$("res-add").addEventListener("click", () => openResident(null));
+$("res-close").addEventListener("click", () => $("res-dlg").close());
+$("res-list").addEventListener("click", async (e) => {
+  const ed = e.target.closest("[data-edit]"), w = e.target.closest("[data-watch]");
+  if (ed) return openResident(RS.list.find((r) => r.id === Number(ed.dataset.edit)));
+  if (w) {
+    w.disabled = true;
+    try { await post(`/api/residents/${w.dataset.watch}/watch`); toast("The sensors now watch this room. Alerts name this resident."); loadResidents(); }
+    catch (err) { toast(err.message, "err"); w.disabled = false; }
+  }
+});
+$("res-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, body = Object.fromEntries(["name", "age", "block", "floor", "room", "bed", "notes"].map((k) => [k, f[k].value]));
+  body.conditions = [...f.querySelectorAll("[name=cond]:checked")].map((x) => x.value);
+  body.caregivers = [...f.querySelectorAll("[name=carer]:checked")].map((x) => Number(x.value));
+  f.querySelectorAll("[data-err]").forEach((x) => (x.textContent = ""));
+  try {
+    await post(RS.edit ? `/api/residents/${RS.edit}` : "/api/residents", body, RS.edit ? "PATCH" : "POST");
+    $("res-dlg").close(); toast(RS.edit ? "Saved" : "Resident added"); loadResidents();
+  } catch (err) {
+    if (err.errors) for (const [k, v] of Object.entries(err.errors)) { const el = f.querySelector(`[data-err="${k}"]`); if (el) el.textContent = v; }
+    else toast(err.message, "err");
+  }
+});
+$("res-delete").addEventListener("click", async () => {
+  const r = RS.list.find((x) => x.id === RS.edit);
+  if (!r || !confirm(`Remove ${r.name}? Their past events are kept.`)) return;
+  try { await post(`/api/residents/${r.id}`, {}, "DELETE"); $("res-dlg").close(); toast("Resident removed"); loadResidents(); }
+  catch (err) { toast(err.message, "err"); }
+});
+
+async function loadReport(box, days = RS.days) {
+  if (!box) return;
+  RS.days = days;
+  const r = await fetch(`/api/report?days=${days}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!r) return;
+  const mine = !can("manage_users");
+  box.innerHTML = `<header class="sec-head"><div><h3>${mine ? "Your residents" : "Report"}</h3><p>${mine ? "Falls, alerts and check-ins for the residents you look after." : "Falls, alerts and check-ins for every resident."}</p></div>
+      <div class="seg" role="radiogroup" aria-label="Period"><button type="button" role="radio" aria-checked="${days === 7}" data-days="7">7 days</button><button type="button" role="radio" aria-checked="${days === 30}" data-days="30">30 days</button></div></header>
+    ${r.residents.length ? `<ul class="rep-list">${r.residents.map((x) => `<li class="rep spot">
+      <p class="rep-who"><b>${esc(x.resident.name)}</b><span>${esc(x.resident.where)}</span></p>
+      <dl class="rep-nums"><div><dt>Real falls</dt><dd>${x.falls}</dd></div><div><dt>False alarms</dt><dd>${x.false_alarms}</dd></div>
+        <div><dt>Average response</dt><dd>${x.response_avg == null ? "–" : dur(x.response_avg)}</dd></div><div><dt>Check-ins</dt><dd>${x.checkins}${mine && x.checkins ? ` <small>(${x.my_checkins} yours)</small>` : ""}</dd></div></dl>
+      <div class="rep-say"><p>${esc(x.summary)}</p><button class="btn btn-quiet btn-sm" type="button" data-copy="${esc(x.summary)}">Copy for the family</button></div></li>`).join("")}</ul>`
+      : `<p class="muted">${mine ? "No residents are assigned to you yet. Ask the admin to add you on the Residents page." : "Add residents to see their report."}</p>`}`;
+}
+document.addEventListener("click", (e) => {
+  const d = e.target.closest(".report [data-days]"), c = e.target.closest(".report [data-copy]");
+  if (d) loadReport(d.closest(".report"), Number(d.dataset.days));
+  if (c) copyText(c.dataset.copy).then(() => toast("Copied. Paste it into a message to the family.")).catch(() => toast("Couldn't copy. Select the text and copy it.", "err"));
+});
+
+const SEV_LEVEL = { High: 3, Medium: 2, Low: 1 };
+const sevBars = (n) => `<i class="sev-bars" aria-hidden="true">${[1, 2, 3].map((k) => `<b${k <= n ? ' class="on"' : ""}></b>`).join("")}</i>`;
+function sevChip(sv) {
+  if (!sv) return "";
+  return `<span class="sev" data-level="${sv.level.toLowerCase()}" title="${esc(sv.level)} severity: ${esc(sv.reasons.join(", ") || "no warning signs")}">${sv.level}${sevBars(SEV_LEVEL[sv.level])}</span>`;
+}
+const lower = (s) => s.replace(/^(\S)/, (c) => c.toLowerCase());
+function sevSentence(xs) {
+  if (!xs.length) return "";
+  const t = xs.map((x, i) => (i ? lower(x.text) : x.text));
+  return (t.length === 1 ? t[0] : `${t.slice(0, -1).join(", ")} and ${t[t.length - 1]}`) + ".";
+}
+function sevCard(sv) {
+  if (!sv) return "";
+  const f = sv.factors || sv.reasons.map((t) => ({ text: t, group: "fall" }));
+  const them = f.filter((x) => x.group !== "fall"), now = f.filter((x) => x.group === "fall");
+  const n = SEV_LEVEL[sv.level];
+  const why = [sevSentence(them), sevSentence(now)].filter(Boolean).join(" ") || "No warning signs, from them or from this fall.";
+  const list = (title, xs) => xs.length ? `<div class="sev-list"><p>${title}</p><ul>${xs.map((x) => `<li${x.weight < 0 ? ' class="calm"' : ""}>${esc(x.text)}</li>`).join("")}</ul></div>` : "";
+  return `<section class="sev-card" data-level="${sv.level.toLowerCase()}" aria-label="Severity: ${sv.level}">
+    <div class="sev-head">
+      <div class="sev-word"><span>Severity</span><b>${sv.level}</b></div>
+      <div class="sev-scale" aria-hidden="true">${["Low", "Medium", "High"].map((l, i) => `<span${i < n ? ' class="on"' : ""}${i === n - 1 ? ' data-here=""' : ""}><i></i>${l}</span>`).join("")}</div>
+    </div>
+    <p class="sev-why">${esc(why)}</p>
+    ${them.length || now.length ? `<div class="sev-lists">${list("About them", them)}${list("This fall", now)}</div>` : ""}
+  </section>`;
+}
+function renderSheetResident(sos) {
+  const x = S.resident && S.resident.resident, sv = S.status.severity, e = S.emergency || {}, spot = S.status.spot;
+  const name = x ? x.name : who(), age = x ? x.age : e.person_age;
+  const health = x ? x.health.replace(/^\d+(, )?/, "") : (e.medical_info || "").split(/[.\n]/)[0].trim();
+  const where = x ? x.where : S.settings.room_name;
+  const head = name || health ? `<p class="sr-name"><b>${esc(name || "")}</b>${age ? `, ${age}` : ""}</p><p class="sr-where">${esc(where || "")}</p>${health ? `<p class="sr-health">${esc(health[0].toUpperCase() + health.slice(1))}</p>` : ""}` : "";
+  const html = (head ? `<div class="sr-who">${head}</div>` : "") + sevCard(sv);
+  if ($("sheet-resident").dataset.html !== html) { $("sheet-resident").innerHTML = html; $("sheet-resident").dataset.html = html; }
+  $("sheet-resident").hidden = !html;
+  const healthSay = x ? x.conditions.map((k) => S.resident.conditions[k]).join(". ") : e.medical_info || "";
+  const say = [`${name || "Someone"}${age ? `, aged ${age},` : ""} has had a fall.`,
+    e.address ? e.address.replace(/[^.!?]$/, "$&.") : "", where ? `${where}.` : "", healthSay ? healthSay.replace(/[^.!?]$/, "$&.") : "", x && x.notes ? x.notes : ""]
+    .filter((s) => s && s !== ".").join(" ");
+  const sosHtml = sos ? `<a class="sos-btn" href="tel:${esc(sos.replace(/[^+\d]/g, ""))}"><svg>${use("i-siren")}</svg><span><b>Call ${esc(sos)}</b>Emergency services</span></a>
+    <div class="sos-say"><b>Tell them</b><p>${esc(say)}</p></div>` : "";
+  if ($("sheet-sos").dataset.html !== sosHtml) { $("sheet-sos").innerHTML = sosHtml; $("sheet-sos").dataset.html = sosHtml; }
+  $("sheet-sos").hidden = !sos;
+  const planKey = JSON.stringify([where, x && S.resident.plan, spot, S.status.settings.rest_zones]);
+  if ($("sheet-plan").dataset.key !== planKey) {
+    $("sheet-plan").dataset.key = planKey;
+    $("sheet-plan").innerHTML = planHtml({ where }, x ? S.resident.plan : [], spot, S.status.settings.rest_zones || []);
+  }
+  $("sheet-plan").hidden = !where;
+}
+function planHtml(x, plan, spot, zones) {
+  const rooms = [...plan].sort((a, b) => (parseFloat(a.room) || 0) - (parseFloat(b.room) || 0) || String(a.room).localeCompare(b.room));
+  const per = Math.max(1, Math.ceil(rooms.length / 2)), W = 300, gap = 4, rw = (W - gap * (per - 1)) / per, rh = 34;
+  const box = (r, i) => {
+    const row = i < per ? 0 : 1, col = i % per, y = row ? rh + 22 : 0;
+    return `<g class="${r.here ? "here" : ""}"><rect x="${(col * (rw + gap)).toFixed(1)}" y="${y}" width="${rw.toFixed(1)}" height="${rh}" rx="4"/>
+      <text x="${(col * (rw + gap) + rw / 2).toFixed(1)}" y="${y + rh / 2 + 4}" text-anchor="middle">${esc(r.room)}</text></g>`;
+  };
+  const floor = `<svg class="plan-floor" viewBox="-2 -2 ${W + 4} ${rh * 2 + 26}" role="img" aria-label="Floor plan, ${esc(x.where)} marked">
+    ${rooms.map(box).join("")}<text class="corridor" x="${W / 2}" y="${rh + 15}" text-anchor="middle">Corridor</text></svg>`;
+  const RW = 160, RH = 120, sx = RW / 32, sy = RH / 24;
+  const room = `<svg class="plan-room" viewBox="-2 -2 ${RW + 4} ${RH + 4}" role="img" aria-label="${esc(spot ? spot.words : "Their room")}">
+    <rect class="walls" x="0" y="0" width="${RW}" height="${RH}" rx="6"/>
+    ${zones.map((z) => `<rect class="zone" x="${z.c0 * sx}" y="${z.r0 * sy}" width="${(z.c1 - z.c0 + 1) * sx}" height="${(z.r1 - z.r0 + 1) * sy}" rx="3"/>
+      <text class="zone-name" x="${(z.c0 + z.c1 + 1) / 2 * sx}" y="${(z.r0 + z.r1 + 1) / 2 * sy + 4}" text-anchor="middle">${esc(z.name)}</text>`).join("")}
+    ${spot ? `<circle class="me" cx="${(spot.x * RW).toFixed(1)}" cy="${(spot.y * RH).toFixed(1)}" r="7"/>` : ""}</svg>`;
+  return `<p class="plan-words"><svg>${use("i-pin")}</svg>${esc(x.where)}${spot ? `, ${esc(spot.words)}` : ". Not in the thermal sensor's view right now."}</p><div class="plan-pics${rooms.length ? "" : " solo"}">${rooms.length ? floor : ""}${room}</div>`;
 }
 $("silent-fix").addEventListener("click", () => {
   if (!soundOn()) { setSound(true); } else { unlockAudio(); chime(); if (S.alarm) startAlarm(); }
@@ -1175,26 +1338,25 @@ try { const v = localStorage.getItem("fg-view"); if (v === "terrain") document.q
 const replay = { from: 0, to: 0, alertT: 0, start: 0, raf: 0, src: null };
 async function startFallReplay(alertT) {
   cancelAnimationFrame(replay.raf);
+  const run = replay.run = (replay.run || 0) + 1;
   replay.alertT = alertT; replay.src = null;
-  const ev = S.status && S.status.recent.find((e) => Math.abs(e.ts - alertT) < 2);
-  if (ev && ev.has_clip) {
-    const c = await fetch(`/api/clips/${ev.id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (c && c.frames && c.frames.length) {
-      const clip = prepClip(c);
-      replay.src = (t) => { const ts = clip.thermal_ts; let lo = 0, hi = ts.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (ts[m] < t) lo = m + 1; else hi = m; } return clip.objs[lo]; };
-      replay.from = Math.max(clip.t0, alertT - 8); replay.to = Math.min(clip.t0 + clip.dur, alertT + 5);
-    }
-  }
-  if (!replay.src && thermal.buf.length && thermal.buf[0].t < alertT + 1) {
+  if (thermal.buf.length && thermal.buf[0].t < alertT + 1) {
     replay.src = frameAt;
     replay.from = Math.max(thermal.buf[0].t, alertT - 8);
     replay.to = Math.min(thermal.buf[thermal.buf.length - 1].t, alertT + 3);
   }
-  const hasReplay = !!replay.src && replay.to > replay.from + 1;
-  document.querySelector(".replay-bar").hidden = !hasReplay;
   replay.start = performance.now();
+  const ev = S.status && S.status.recent.find((e) => Math.abs(e.ts - alertT) < 2);
+  if (ev && ev.has_clip) fetchClip(ev.id).then((clip) => {
+    if (!clip || replay.run !== run) return;
+    replay.src = (t) => { const ts = clip.thermal_ts; let lo = 0, hi = ts.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (ts[m] < t) lo = m + 1; else hi = m; } return clip.objs[lo]; };
+    replay.from = Math.max(clip.t0, alertT - 8); replay.to = Math.min(clip.t0 + clip.dur, alertT + 5);
+    replay.start = performance.now();
+  });
   const tick = () => {
-    if ($("sheet").hidden) return;
+    if ($("sheet").hidden || replay.run !== run) return;
+    const hasReplay = !!replay.src && replay.to > replay.from + 1;
+    document.querySelector(".replay-bar").hidden = !hasReplay;
     if (!hasReplay) {
       drawScope($("sheet-thermal"), thermal.last, { overlay: true });
       $("replay-label").textContent = "Live view"; $("replay-time").textContent = "";
@@ -1262,15 +1424,15 @@ class Sweep {
     const now = this.now();
     if (now === null) return;
     this.range += (Math.max(this.minRange, this.peak(this.seconds) * 1.2) - this.range) * 0.08;
-    const P = this.seconds, cycle = Math.floor(now / P) * P, gap = 0.6;
-    const xOf = (t) => ((t % P) / P) * W;
+    const P = this.seconds, edge = 4 * dpr;
+    const xOf = (t) => (W - edge) - ((now - t) / P) * (W - edge);
     const yOf = (v) => this.lines === 1 ? H - 3 * dpr - (v / this.range) * (H - 8 * dpr) : H / 2 - (v / this.range) * (H / 2 - 4 * dpr);
-    const visible = (t) => t <= now && (t >= cycle || t >= now - P + gap);
+    const visible = (t) => t <= now && t >= now - P;
     const colors = this.colorKeys.map((k) => C[k]);
     if (this.lines === 1) {
       ctx.beginPath(); let pen = false, prevT = null, startX = 0;
       for (const [t, v] of this.data) {
-        if (!visible(t) || (prevT !== null && (t >= cycle) !== (prevT >= cycle))) { if (pen) { ctx.lineTo(xOf(prevT), H); ctx.lineTo(startX, H); } pen = false; if (!visible(t)) { prevT = t; continue; } }
+        if (!visible(t)) continue;
         if (!pen) { startX = xOf(t); ctx.moveTo(startX, H); ctx.lineTo(startX, yOf(v)); pen = true; } else ctx.lineTo(xOf(t), yOf(v));
         prevT = t;
       }
@@ -1282,13 +1444,12 @@ class Sweep {
     ctx.lineWidth = 1.8 * dpr; ctx.lineJoin = "round"; ctx.lineCap = "round";
     colors.forEach((col, k) => {
       ctx.strokeStyle = col; ctx.beginPath();
-      let pen = false, prevT = null;
+      let pen = false;
       for (const [t, v] of this.data) {
         if (!visible(t)) { pen = false; continue; }
         const val = this.lines === 1 ? v : v[k];
-        const wrapped = prevT !== null && (t >= cycle) !== (prevT >= cycle);
-        if (!pen || wrapped) ctx.moveTo(xOf(t), yOf(val)); else ctx.lineTo(xOf(t), yOf(val));
-        pen = true; prevT = t;
+        if (!pen) ctx.moveTo(xOf(t), yOf(val)); else ctx.lineTo(xOf(t), yOf(val));
+        pen = true;
       }
       ctx.stroke();
     });
@@ -1298,10 +1459,10 @@ class Sweep {
       ctx.strokeStyle = C.warn; ctx.lineWidth = 1.5 * dpr; ctx.setLineDash([4 * dpr, 3 * dpr]);
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); ctx.setLineDash([]);
     }
-    const cx = xOf(now);
-    ctx.fillStyle = colors[0]; ctx.beginPath(); ctx.arc(cx, this.lines === 1 ? yOf(this.data[this.data.length - 1][1]) : H / 2, 3.2 * dpr, 0, Math.PI * 2);
-    if (this.lines === 1) ctx.fill();
-    ctx.fillStyle = C.label; ctx.fillRect(cx, 0, 1 * dpr, H);
+    if (this.lines === 1 && this.data.length) {
+      const [lt, lv] = this.data[this.data.length - 1];
+      ctx.fillStyle = colors[0]; ctx.beginPath(); ctx.arc(xOf(Math.min(lt, now)), yOf(lv), 3.2 * dpr, 0, Math.PI * 2); ctx.fill();
+    }
   }
 }
 const traces = {
@@ -1509,6 +1670,7 @@ function renderRecent() {
 }
 const HOW = { "AI model": "Detected by the AI model", "impact rule": "Detected by impact", "lying rule": "Lying still too long", "posture drop": "The thermal sensor saw a drop to the floor",
   "motion sensor": "A hard fall, then staying down, out of the thermal sensor's view", "impact + posture": "Detected by impact, then on the floor", test: "A test alert" };
+const how = (e) => (e.detector === "test" || can("research") ? HOW[e.detector] || "" : "");
 const E = { rows: [], sel: null, clip: null, thumbs: new Map(), labels: null, playing: false, pos: 0, speed: 1, raf: 0, lastT: 0 };
 const SPEEDS = [1, 0.5, 0.25];
 
@@ -1605,7 +1767,7 @@ async function loadEvents() {
     const k = eventKind(e), resp = response(e);
     return `<li><button class="incident-item spot" data-id="${e.id}" aria-pressed="${E.sel === e.id}">
       <canvas class="thumb" data-thumb="${e.has_clip ? e.id : ""}" width="128" height="96" aria-hidden="true"></canvas>
-      <span class="ii-main"><b>${k.title}</b><span>${dayLabel(e.ts)}, ${hm(e.ts)}${resp ? `, ${e.status === "cancelled" ? "false alarm" : "“I'm on it”"} after ${resp}` : ""}</span><span class="muted">${esc(HOW[e.detector] || "")}</span></span>
+      <span class="ii-main"><b>${k.title}${sevChip(e.severity)}</b>${e.resident ? `<span>${esc(e.resident.name)}, ${esc(e.resident.where)}</span>` : ""}<span>${dayLabel(e.ts)}, ${hm(e.ts)}${resp ? `, ${e.status === "cancelled" ? "false alarm" : "“I'm on it”"} after ${resp}` : ""}</span>${how(e) ? `<span class="muted">${esc(how(e))}</span>` : ""}</span>
       <i class="ii-dot" data-tone="${k.tone}"></i></button></li>`;
   }).join("");
   $("events-body").querySelectorAll("canvas[data-thumb]").forEach((cv) => drawThumb(cv, cv.dataset.thumb));
@@ -1620,19 +1782,58 @@ $("events-body").addEventListener("click", (e) => {
 });
 
 async function selectEvent(id, userPicked) {
+  const keep = E.sel === id && E.clip && E.clip.id === id;
   E.sel = id;
   document.querySelectorAll(".incident-item").forEach((b) => b.setAttribute("aria-pressed", Number(b.dataset.id) === id));
   const e = E.rows.find((r) => r.id === id);
+  showIncident(e);
+  if (keep) return;
   stopPlay();
   E.clip = null;
-  showIncident(e);
   if (userPicked && matchMedia("(max-width: 979px)").matches) $("incident").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   if (e && e.has_clip) {
-    const c = await fetch(`/api/clips/${id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    playerLoading();
+    const c = await fetchClip(id);
     if (E.sel !== id) return;
-    E.clip = c && c.frames && c.frames.length ? prepClip(c) : null;
+    E.clip = c;
   }
   setupPlayer(e);
+}
+
+const CLIPS = new Map();
+function fetchClip(id) {
+  if (!CLIPS.has(id)) {
+    CLIPS.set(id, fetch(`/api/clips/${id}`).then((r) => (r.ok ? r.json() : null)).then((c) => {
+      const clip = c ? unpackClip(c) : null;
+      if (!clip) CLIPS.delete(id);
+      else clip.id = id;
+      return clip;
+    }).catch(() => { CLIPS.delete(id); return null; }));
+    while (CLIPS.size > 4) CLIPS.delete(CLIPS.keys().next().value);
+  }
+  return CLIPS.get(id);
+}
+function unpackClip(c) {
+  if (typeof c.frames16 === "string") {
+    const bin = atob(c.frames16), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const all = new Int16Array(bytes.buffer), size = c.rows * c.cols;
+    c.frames = [];
+    for (let k = 0; k < c.n; k++) {
+      const f = new Float32Array(size);
+      for (let j = 0; j < size; j++) f[j] = all[k * size + j] / 10;
+      c.frames.push(f);
+    }
+    delete c.frames16;
+  }
+  return c.frames && c.frames.length ? prepClip(c) : null;
+}
+function playerLoading() {
+  $("inc-noclip").textContent = "Loading the replay…";
+  $("inc-noclip").hidden = false;
+  $("player-bar").hidden = true;
+  $("inc-moment").hidden = true;
+  drawScope($("inc-thermal"), null, {});
 }
 
 function prepClip(c) {
@@ -1645,18 +1846,19 @@ function prepClip(c) {
   return c;
 }
 
+const PUSH_STEP = { escalated: "Every caregiver's phone alerted", responded: "Other phones told someone is responding", real_fall: "The family's phones told" };
 const VOICE_STEP = { help: ["asked for help", "crit"], okay: ["said they're okay", "ok"], none: ["no answer", "warn"], unclear: ["couldn't make out the answer", "warn"] };
 function showIncident(e) {
   $("incident-empty").hidden = !!e;
   $("incident-body").hidden = !e;
   if (!e) return;
   const k = eventKind(e), posture = e.posture && e.posture !== "none" ? (POSTURE_WORD[e.posture] || e.posture).toLowerCase() : "";
-  $("inc-kicker").textContent = `${e.room}, ${/^(Today|Yesterday)$/.test(dayLabel(e.ts)) ? dayLabel(e.ts).toLowerCase() : dayLabel(e.ts)} at ${hms(e.ts)}`;
+  $("inc-kicker").textContent = `${e.resident ? e.resident.name + ", " : ""}${e.room}, ${/^(Today|Yesterday)$/.test(dayLabel(e.ts)) ? dayLabel(e.ts).toLowerCase() : dayLabel(e.ts)} at ${hms(e.ts)}`;
   $("inc-title").textContent = k.title;
   requestAnimationFrame(() => fitText($("inc-title")));
   $("inc-tag").dataset.tone = k.tone;
   $("inc-tag").textContent = { crit: "Fall", ok: "No fall", warn: "Unresolved", test: "Test" }[k.tone];
-  const steps = [[e.ts, "Possible fall", HOW[e.detector] || "", "warn"]];
+  const steps = [[e.ts, "Possible fall", how(e), "warn"]];
   if (e.status === "verifying") steps.push([null, "Checking now", "Watching for movement before alerting.", "warn"]);
   if (e.status === "recovered") steps.push([null, "Got up by themselves", "Moved again in time, so no alert was sent.", "ok"]);
   if (e.status === "confirmed" || e.status === "acknowledged") steps.push([null, "Alert sent", [e.after_fall, posture].filter(Boolean).join(", ") || "No movement after the fall", "crit"]);
@@ -1674,20 +1876,33 @@ function showIncident(e) {
     for (let i = 0; i < steps.length; i++) { const t = steps[i][0] ?? last; if (t > v.t) { at = i; break; } last = t; }
     steps.splice(at, 0, step);
   }
+  let falls = 0;
+  for (const p of e.alerts || []) {
+    const word = p.kind === "fall" ? (falls++ ? "Phone alert sent again" : "Phone alert sent") : PUSH_STEP[p.kind];
+    if (!word) continue;
+    const lost = p.phones - p.ok;
+    const step = [p.t, word, `To ${p.phones} phone${p.phones === 1 ? "" : "s"}${lost ? `. ${lost} didn't go out` : ""}.`, lost ? "warn" : "info"];
+    let at = steps.length, last = -Infinity;
+    for (let i = 0; i < steps.length; i++) { const t = steps[i][0] ?? last; if (t > p.t) { at = i; break; } last = t; }
+    steps.splice(at, 0, step);
+  }
   $("inc-steps").innerHTML = steps.map(([t, b, d, tone], i) => `<li data-tone="${tone}" style="--i:${i}"><time>${t ? hms(t) : ""}</time><b>${b}</b>${d ? `<span>${esc(d)}</span>` : ""}</li>`).join("");
   facts("inc-facts", [
-    ["Detected by", esc((HOW[e.detector] || e.detector).replace("Detected by ", "").replace(/^./, (c) => c.toUpperCase()))],
+    ...(can("research") ? [["Detected by", esc((HOW[e.detector] || e.detector).replace("Detected by ", "").replace(/^./, (c) => c.toUpperCase()))]] : []),
     ["Impact", e.peak_accel ? `${e.peak_accel.toFixed(1)} m/s²` : "none measured"],
     ["Posture after", posture ? posture[0].toUpperCase() + posture.slice(1) : "–"],
     ["Response time", response(e) || "–"],
     ["Responded by", esc(e.responder || "–")],
   ]);
+  $("inc-sev").innerHTML = sevCard(e.severity);
+  $("inc-sev").hidden = !e.severity;
   $("inc-teach").hidden = !e.has_clip || !can("research");
   renderEventNotes(e);
 }
 
 function setupPlayer(e) {
   const has = !!E.clip;
+  $("inc-noclip").textContent = "No replay was saved for this event.";
   $("inc-noclip").hidden = has;
   $("player-bar").hidden = !has;
   $("inc-moment").hidden = !has;
@@ -1986,6 +2201,46 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault(); startFlow();
 });
 
+const LOC = { v: null };
+const LOC_FILE = "/phyphox/kinemera.phyphox";
+const hasFix = (l) => !!l && (l.state === "on" || l.state === "stale");
+const roomWhere = () => { const sp = S.status && S.status.spot; return sp ? `${S.status.settings.room_name}, ${sp.words}` : ""; };
+const fixWords = (l) => `${l.state === "on" ? "Located" : "Last located"} ${l.age < 5 ? "just now" : dur(l.age) + " ago"}${l.accuracy == null ? "" : `, within ${Math.round(l.accuracy)} m`}`;
+async function loadLocation() {
+  if (!can("location") || document.hidden) return;
+  try { const r = await fetch("/api/location"); if (r.ok) { LOC.v = await r.json(); renderLocation(); } } catch (e) { }
+}
+function renderLocation() {
+  const l = LOC.v, fix = hasFix(l), w = $("where"), inRoom = roomWhere();
+  w.hidden = !inRoom && (!l || l.state === "elsewhere");
+  const html = w.hidden ? "" : `<svg>${use("i-pin")}</svg>` + (inRoom ? `<span>${esc(inRoom)}</span>`
+    : fix ? `<span>Out of the room. Phone GPS: ${fixWords(l).replace(/^L/, "l")}</span>`
+    : l.state === "waiting" ? "<span>Waiting for a location fix</span>"
+    : `<span>Location off</span><a class="link" href="#/devices">Set up</a>`);
+  if (w.dataset.html !== html) { w.innerHTML = html; w.dataset.html = html; }
+  renderDevLoc();
+}
+function renderDevLoc() {
+  const box = $("dev-loc"), l = LOC.v;
+  box.hidden = !can("location") || !l || l.state === "elsewhere";
+  if (box.hidden) return;
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  let qr = "";
+  if (!local) { try { const q = qrcode(0, "M"); q.addData(location.origin + LOC_FILE); q.make(); qr = `<div class="loc-qr">${q.createSvgTag({ cellSize: 3, margin: 2, scalable: true })}</div>`; } catch (e) { } }
+  const setup = `<details><summary>How to turn it on</summary><ol>`
+    + `<li>In Phyphox, tap + and add the Kinemera experiment: ${local ? "" : "scan this code, or "}<a class="link" href="${LOC_FILE}" download>download it</a> and open it on the phone.</li>`
+    + `<li>Open “Kinemera motion and location”, allow location, turn on remote access and press play.</li></ol>${qr}</details>`;
+  const key = JSON.stringify([l.state, hasFix(l) ? [l.accuracy, Math.round(l.age / 5), l.lat, l.lon] : null, local]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.innerHTML = hasFix(l)
+    ? `<p class="dev-loc-line"><svg>${use("i-pin")}</svg><span>Phone GPS: ${fixWords(l).replace(/^L/, "l")}</span></p>`
+      + (l.state === "stale" ? `<div class="hint hint-quiet"><b>No new location for a while.</b> GPS often drops out indoors. It comes back by itself near a window or outside.</div>` : "")
+    : l.state === "waiting" ? `<div class="hint hint-quiet"><b>Waiting for a location fix.</b> GPS works best outdoors or near a window, and the first fix can take a minute. Deep indoors it may not get one.</div>`
+    : `<div class="hint hint-quiet"><b>Location isn't being shared.</b> The motion sensor is sending movement only.${setup}</div>`;
+}
+if (can("location")) { loadLocation(); setInterval(loadLocation, 5000); }
+
 const facts = (id, rows) => ($(id).innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(""));
 function hint(id, html) { $(id).hidden = !html; if (html) $(id).innerHTML = html; }
 function renderDevices() {
@@ -2166,7 +2421,7 @@ function renderCountdown(v) {
     return `<label><input type="radio" name="verification_sec" value="${s}"${s === v ? " checked" : ""}><span><b>${b}</b>${t}</span></label>`;
   }).join("");
 }
-const SOS_FIELDS = ["emergency_number", "address", "medical_info", "doctor"];
+const SOS_FIELDS = ["emergency_number", "address", "person_age", "medical_info", "doctor"];
 if (HOME) Picks.set(form.room_name, ["Living room", "Bedroom", "Bathroom", "Kitchen"]);
 form.address.placeholder = HOME ? "e.g. 12 Jalan Mawar, Taman Melati. Gate code 4471" : "e.g. Sunrise Care Home, Jalan 5. Room 12, first floor";
 function loadSettings() {
@@ -2192,6 +2447,7 @@ function loadSettings() {
     form.querySelectorAll("[data-err]").forEach((e) => (e.textContent = ""));
     renderNotifyState();
   });
+  loadPhoneAlerts();
 }
 function renderVoiceSetting() {
   const v = S.status && S.status.voice, off = !!(v && !v.ready && !v.starting);
@@ -2298,7 +2554,7 @@ function testAlert() { socket.emit("simulate_fall"); location.hash = "#/monitor"
 $("test-alert").addEventListener("click", testAlert);
 $("qa-test").addEventListener("click", testAlert);
 
-let audio = null, alarmTimer = null;
+let audio = null, alarmTimer = null, buzzTimer = null;
 function unlockAudio() {
   if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
   if (audio.state === "suspended") audio.resume();
@@ -2332,7 +2588,12 @@ function alarmKind() { try { const k = localStorage.getItem("fg-alarm"); return 
 function chime(kind = alarmKind()) { if (!audio) return; ALARMS[kind].play(audio.currentTime + 0.02); }
 function beep(f, len) { if (audio && S.soundUnlocked) tone(f, audio.currentTime, len, 0.2); }
 function soundOn() { try { return localStorage.getItem("fg-sound") !== "off"; } catch (e) { return true; } }
-function startAlarm() { stopAlarm(); if (!soundOn() || !S.soundUnlocked) return; chime(); alarmTimer = setInterval(chime, ALARMS[alarmKind()].every); }
+function startAlarm() {
+  stopAlarm();
+  buzz(); buzzTimer = setInterval(buzz, 4000);
+  if (!soundOn() || !S.soundUnlocked) return;
+  chime(); alarmTimer = setInterval(chime, ALARMS[alarmKind()].every);
+}
 $("alarm-choice").innerHTML = Object.entries(ALARMS).map(([k, a]) => `<label><input type="radio" name="alarm_sound" value="${k}"${k === alarmKind() ? " checked" : ""}><span><b>${a.name}</b>${a.sound}</span></label>`).join("");
 $("alarm-choice").addEventListener("change", (e) => {
   const k = e.target.value; if (!ALARMS[k]) return;
@@ -2341,7 +2602,10 @@ $("alarm-choice").addEventListener("change", (e) => {
   if (S.alarm && alarmTimer) startAlarm();
   toast(`Alarm sound: ${ALARMS[k].name}`);
 });
-function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; }
+function stopAlarm() {
+  clearInterval(alarmTimer); alarmTimer = null;
+  if (buzzTimer) { clearInterval(buzzTimer); buzzTimer = null; try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) { } }
+}
 function syncSound() {
   const btn = $("sound-btn"), on = soundOn(), live = on && S.soundUnlocked;
   btn.setAttribute("aria-pressed", live);
@@ -2376,6 +2640,96 @@ function renderNotifyState() {
 }
 $("notify-btn").addEventListener("click", async () => { await Notification.requestPermission(); renderNotifyState(); });
 
+const PA = { v: null };
+async function loadPhoneAlerts() {
+  try { const r = await fetch("/api/phone-alerts"); if (r.ok) { PA.v = await r.json(); renderPhoneAlerts(); } } catch (e) { }
+}
+function phoneAlertKinds() {
+  const w = [];
+  if (can("respond")) w.push("fall alarms", "who is responding");
+  if (can("family_alerts")) w.push("a confirmed fall");
+  if (can("care_write")) w.push("check-in requests");
+  if (can("request_checkin")) w.push("replies to your check-in requests");
+  if (can("manage_users") || (HOME && ME.is_primary)) w.push("a sensor going offline");
+  return w;
+}
+function renderPhoneAlerts() {
+  const v = PA.v, box = $("phone-alerts");
+  if (!v) return;
+  const kinds = phoneAlertKinds();
+  $("pa-what").textContent = kinds.length ? `You'll get ${listNames(kinds)}.` : "";
+  if (!v.on) { box.innerHTML = `<div class="btn-row"><button class="btn btn-primary" type="button" data-pa="on">Turn on phone alerts</button></div>`; return; }
+  const other = v.server.replace(/\/$/, "") !== "https://ntfy.sh";
+  const state = v.error ? `<p class="pa-state bad">The last alert didn't go out. Check the Kinemera hub is connected to the internet, then send a test.</p>`
+    : v.ok_ts ? `<p class="pa-state ok">Last alert sent ${ago(v.ok_ts)}. If it didn't arrive, check the code in ntfy and that ntfy may show notifications.</p>`
+    : `<p class="pa-state">Not tested yet.</p>`;
+  box.innerHTML = `<ol class="pa-steps">
+      <li><b>Install the free ntfy app</b> on your phone: <a class="link" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a> or <a class="link" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a>.</li>
+      <li><b>Subscribe to your code.</b> In ntfy, tap +, then type this code${other ? `, and turn on “Use another server” with ${esc(v.server)}` : ""}.
+        <span class="pa-code"><code>${esc(v.topic)}</code><button type="button" class="btn btn-quiet btn-sm" data-pa="copy">Copy</button></span></li>
+      <li><b>Send a test</b>, and check it arrives with the phone locked.</li>
+    </ol>${state}
+    <div class="btn-row"><button class="btn btn-primary" type="button" data-pa="test">Send a test</button><button class="btn btn-quiet" type="button" data-pa="off">Turn off</button></div>
+    <small class="note">Keep this code to yourself: anyone with it gets your alerts. Alerts say who and where, never health details.</small>`;
+}
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  const t = document.createElement("textarea");
+  t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+  document.body.append(t); t.select();
+  try { document.execCommand("copy"); } finally { t.remove(); }
+  return Promise.resolve();
+}
+$("phone-alerts").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-pa]");
+  if (!b) return;
+  const act = b.dataset.pa;
+  if (act === "copy") { copyText(PA.v.topic).then(() => toast("Code copied")).catch(() => toast("Couldn't copy. Select the code and copy it.", "err")); return; }
+  b.disabled = true;
+  try {
+    if (act === "test") {
+      PA.v = await post("/api/phone-alerts/test");
+      toast(PA.v.sent ? "Test sent. Check your phone." : "The test didn't go out. Check the hub is connected to the internet.", PA.v.sent ? "ok" : "err");
+    } else {
+      PA.v = await post("/api/phone-alerts", { on: act === "on" });
+      toast(act === "on" ? "Phone alerts are on. Now subscribe to your code in ntfy." : "Phone alerts are off");
+    }
+    renderPhoneAlerts();
+  } catch (err) { toast(err.message, "err"); b.disabled = false; }
+});
+
+function buzz() { try { if (navigator.vibrate) navigator.vibrate([600, 200, 600, 200, 1200]); } catch (e) { } }
+const Wake = { lock: null };
+async function syncWake() {
+  const want = can("duty") && onDutyNow() && document.visibilityState === "visible" && "wakeLock" in navigator;
+  if (want && !Wake.lock) {
+    try { Wake.lock = await navigator.wakeLock.request("screen"); Wake.lock.addEventListener("release", () => { Wake.lock = null; }); } catch (e) { Wake.lock = null; }
+  } else if (!want && Wake.lock) {
+    try { await Wake.lock.release(); } catch (e) { }
+    Wake.lock = null;
+  }
+}
+const Away = { at: null };
+document.addEventListener("visibilitychange", () => {
+  syncWake();
+  if (document.hidden) { Away.at = Date.now() / 1000; return; }
+  const since = Away.at;
+  Away.at = null;
+  if (since && Date.now() / 1000 - since > 5) setTimeout(() => missedWhileAway(since), 1500);
+});
+function missedWhileAway(since) {
+  const s = S.status;
+  if (!s || !(can("respond") || can("family_alerts")) || ["verifying", "confirmed", "responding"].includes(s.alert.state)) return;
+  const missed = (s.recent || []).filter((e) => e.ts > since && !["recovered", "verifying"].includes(e.status));
+  if (!missed.length) return;
+  const e = missed[0], test = e.detector === "test" ? " (test)" : "";
+  const what = missed.length > 1 ? `${missed.length} fall alerts` : `a fall alert at ${hm(e.ts)}${test}`;
+  const after = e.outcome === "fall" ? `${firstName(e.outcome_by || e.responder || "Someone")} recorded a real fall.`
+    : e.outcome === "false_alarm" || e.status === "cancelled" ? "It was a false alarm."
+    : e.responder ? `${firstName(e.responder)} responded.` : "Open Events to see what happened.";
+  toast(`While you were away: ${what}. ${after}`, "info");
+}
+
 
 
 function renderMe() {
@@ -2397,6 +2751,7 @@ function onDutyNow() {
 }
 function renderDuty() {
   if (!can("duty")) return;
+  syncWake();
   const on = onDutyNow(), b = $("me-btn");
   b.dataset.duty = on ? "on" : "off";
   b.setAttribute("aria-label", on ? "Your account. You're on duty." : "Your account. You're off duty.");
@@ -2451,8 +2806,7 @@ function renderCare(force) {
   const c = s.care, key = JSON.stringify([c, Math.floor(Date.now() / 30000)]);
   renderDuty();
   const open = c.open_requests || [];
-  $("nav-req").hidden = !can("care_write") || !open.length;
-  $("nav-req").textContent = open.length;
+  renderInbox();
   if (!force && key === S.careKey) return;
   S.careKey = key;
   const name = who() || "them";
@@ -2473,12 +2827,11 @@ function renderCare(force) {
   $("last-check").innerHTML = lc ? `<p class="lc-when"><svg>${use("i-heart")}</svg>Last check-in ${ago(lc.ts)} by ${esc(firstName(lc.author))}</p><blockquote>${esc(lc.text)}</blockquote>`
     : `<p class="lc-when muted">No check-ins yet today.</p>`;
   const mine = open.filter((r) => r.author === ME.name);
+  $("care-requests").innerHTML = "";
   if (can("request_checkin")) {
-    $("care-requests").innerHTML = mine.length ? `<p class="req-wait"><i class="pulse"></i>You asked for a check-in ${ago(mine[mine.length - 1].ts)}. Waiting for a reply.</p>` : "";
     $("care-actions").innerHTML = mine.length ? "" : `<button class="btn btn-quiet btn-block" type="button" id="ask-quick"><svg>${use("i-hand")}</svg>Ask for a check-in on ${esc(name)}</button>`;
     $("ask-quick")?.addEventListener("click", () => askCheckin(""));
   } else {
-    $("care-requests").innerHTML = can("care_write") ? open.map((r) => `<a class="req" href="#/care"><i class="pulse"></i><span><b>${esc(firstName(r.author))} asked for a check-in</b><small>${ago(r.ts)}${r.text ? `: “${esc(r.text)}”` : ""}</small></span><svg>${use("i-chevron")}</svg></a>`).join("") : "";
     $("care-actions").innerHTML = "";
   }
   $("care").dataset.attention = open.length && can("care_write") ? "1" : "0";
@@ -2489,8 +2842,67 @@ async function askCheckin(text) {
 }
 function renderCareSoon() {
   fetch("/api/status").then((r) => r.json()).then((st) => { if (st && st.care) { S.status.care = st.care; renderCare(true); } }).catch(() => {});
+  loadInbox();
   if (S.view === "care") loadCare();
 }
+
+const INBOX = { v: null, key: "" };
+async function loadInbox() {
+  if (!can("care_read")) return;
+  try { const r = await fetch("/api/care/inbox"); if (r.ok) { INBOX.v = await r.json(); renderInbox(); } } catch (e) { }
+}
+async function careSeen() {
+  if (!can("care_read")) return;
+  try { INBOX.v = await post("/api/care/seen"); renderInbox(); } catch (e) { }
+}
+function renderInbox() {
+  if (!can("care_read")) return;
+  const s = S.status, v = INBOX.v, open = (s && s.care && s.care.open_requests) || [];
+  const n = can("care_write") ? open.length : v ? v.unread : 0;
+  for (const id of ["nav-req", "tab-care-badge"]) { $(id).hidden = !n; $(id).textContent = n > 9 ? "9+" : n; }
+  const key = JSON.stringify([open.map((r) => r.id), v && v.reply && v.reply.id, v && v.waiting && v.waiting.id, Math.floor(Date.now() / 30000)]);
+  const box = $("inbox"), typing = box.contains(document.activeElement);
+  if (key === INBOX.key || (typing && key.slice(0, key.lastIndexOf(",")) === INBOX.key.slice(0, INBOX.key.lastIndexOf(",")))) return;
+  INBOX.key = key;
+  const typed = Object.fromEntries([...box.querySelectorAll("[data-req]")].map((f) => [f.dataset.req, f.text.value]));
+  let html = "";
+  if (can("care_write")) {
+    html = open.slice(0, 3).map((r) => `<form class="inbox-card" data-req="${r.id}" novalidate>
+        <p class="inbox-head"><svg>${use("i-hand")}</svg><span><b>${esc(firstName(r.author))} asked for a check-in</b><small>${ago(r.ts)}${r.text ? `: “${esc(r.text)}”` : ""}</small></span></p>
+        <div class="inbox-reply"><input name="text" maxlength="600" autocomplete="off" placeholder="Reply to ${esc(firstName(r.author))}" aria-label="Your reply to ${esc(firstName(r.author))}"><button class="btn btn-primary btn-sm" type="submit" disabled>Send reply</button></div>
+      </form>`).join("") + (open.length > 3 ? `<a class="link" href="#/care">${open.length - 3} more in the care log</a>` : "");
+  } else if (v && v.reply) {
+    html = `<div class="inbox-card" data-tone="ok">
+        <p class="inbox-head"><svg>${use("i-heart")}</svg><span><b>${esc(firstName(v.reply.done_by || "The care team"))} replied</b><small>To your check-in request, ${ago(v.reply.done_ts)}</small></span></p>
+        <blockquote>${esc(v.reply.done_text || "Checked in. All good.")}</blockquote>
+        <div class="btn-row"><button class="btn btn-quiet btn-sm" type="button" data-inbox="seen">Got it</button><a class="link" href="#/care">Open the care log</a></div>
+      </div>`;
+  } else if (v && v.waiting) {
+    html = `<div class="inbox-card"><p class="inbox-head"><svg>${use("i-clock")}</svg><span><b>Waiting for the care team</b><small>You asked for a check-in ${ago(v.waiting.ts)}. You'll be told when someone replies.</small></span></p></div>`;
+  }
+  box.innerHTML = html;
+  box.hidden = !html;
+  for (const f of box.querySelectorAll("[data-req]")) {
+    if (typed[f.dataset.req]) { f.text.value = typed[f.dataset.req]; f.querySelector("button").disabled = false; }
+  }
+}
+$("inbox").addEventListener("input", (e) => {
+  const f = e.target.closest("[data-req]");
+  if (f) f.querySelector("button").disabled = !f.text.value.trim();
+});
+$("inbox").addEventListener("submit", async (e) => {
+  const f = e.target.closest("[data-req]");
+  if (!f) return;
+  e.preventDefault();
+  const text = f.text.value.trim(), b = f.querySelector("button");
+  if (!text) return;
+  b.disabled = true;
+  try { await post(`/api/care/${f.dataset.req}/done`, { text }); toast("Reply sent"); f.text.value = ""; INBOX.key = ""; renderCareSoon(); }
+  catch (err) { toast(err.message, "err"); b.disabled = false; }
+});
+$("inbox").addEventListener("click", (e) => { if (e.target.closest('[data-inbox="seen"]')) careSeen(); });
+if (can("care_read")) { loadInbox(); setInterval(loadInbox, 60000); }
+
 socket.on("care", (m) => {
   if (can("care_write") && m.kind === "request") { notify("Check-in requested", `${m.author} asked for a check-in.`); beep(740, .18); toast(`${m.author} asked for a check-in`); }
   if (m.kind === "request_done" && m.for === ME.id) { notify("Check-in done", `${m.author}: ${m.text}`); toast(`${firstName(m.author)} replied: ${m.text}`); }
@@ -3234,7 +3646,7 @@ function setFocus(on) {
 $("focus-btn").addEventListener("click", () => setFocus(!document.body.classList.contains("focus")));
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("focus")) setFocus(false); });
 document.addEventListener("keydown", (e) => {
-  if (e.key.toLowerCase() !== "f" || e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (!LIVE || e.key.toLowerCase() !== "f" || e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
   setFocus(!document.body.classList.contains("focus"));
 });
 
@@ -3331,6 +3743,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function showShift() {
+  if (document.body.classList.contains("touring")) return;
   let since = 0;
   try { since = Number(localStorage.getItem(`kinemera.offDuty.${ME.id}`)) || 0; } catch (e) { }
   const now = Date.now() / 1000;

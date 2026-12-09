@@ -43,6 +43,7 @@ class Detector:
         self.posture = "none"
         self.raw_posture = deque()
         self.seen_t = None
+        self.frame_t = None
         self.zone = None
         self.pending = None
         self.quiet_until = 0.0
@@ -52,6 +53,8 @@ class Detector:
         self.paused = False
         self.on_start = None
         self.on_escalate = None
+        self.on_note = None
+        self.why_not = ""
         self.responders = lambda: 1
         self.alert_everyone = lambda: False
         self.rules_enabled = True
@@ -134,6 +137,7 @@ class Detector:
         """raw: this frame's posture."""
         with self.lock:
             now = time.time()
+            self.frame_t = now
             if raw != "none":
                 self.seen_t, self.zone = now, zone
             posture = self._stable(now, raw)
@@ -195,6 +199,15 @@ class Detector:
     def imu_fresh(self):
         return self.last_acc_t is not None and time.time() - self.last_acc_t < STALE_AFTER_SEC
 
+    def thermal_fresh(self):
+        return self.frame_t is not None and time.time() - self.frame_t < STALE_AFTER_SEC
+
+    def _forget_stale_posture(self):
+        """No thermal frames: the last posture seen is no longer true, so nothing may be decided from it."""
+        if self.frame_t is not None and not self.thermal_fresh() and self.posture != "none":
+            self.posture, self.lying_since, self.lying_armed, self.zone = "none", None, True, None
+            self.raw_posture.clear()
+
     def moving_now(self):
         return self._recent_std(0.5) > MOVING_STD
 
@@ -205,8 +218,12 @@ class Detector:
         return "moving" if self._recent_std(2.0) > MOVING_STD else "still"
 
     def _long_lie_on(self):
-        """The lying-still check runs with the rules, and with the model once beds and sofas are marked."""
-        return self.rules_enabled or bool(self.get_settings().get("rest_zones"))
+        """The lying-still check is part of the old rules; with the AI in charge the model judges lying down."""
+        return self.rules_enabled
+
+    def _note(self, text):
+        if self.on_note:
+            self.on_note(text)
 
     def _check_pending(self):
         """Once an impact settles, start a check if it was a fall the model can't judge."""
@@ -228,6 +245,7 @@ class Detector:
             return
         if silent:
             self.pending = None
+            self._note(f"out of view: jolt {p['peak']:.0f} m/s2 dropped, the motion sensor stopped sending")
             return
         verdict = self._stayed_down(p, last)
         if verdict is None:
@@ -235,6 +253,8 @@ class Detector:
         self.pending = None
         if verdict:
             self._start(p["peak"], "motion sensor", fall_t=p["t"])
+        else:
+            self._note(f"out of view: jolt {p['peak']:.0f} m/s2, no alarm ({self.why_not})")
 
     def _fell(self, p):
         """Just after an impact the worn sensor turned over, or slumped and went still."""
@@ -255,15 +275,21 @@ class Detector:
         still = self._std_between(last - 1.0, last) < STILLNESS_STD
         if before is None or now is None:
             if not still:
+                self.why_not = f"moving again {last - t:.0f} s after"
                 return False
             turned = None
         else:
             turned = _angle(before, now)
             if turned < UPRIGHT_DEG or (turned < TURNED_DEG and not still):
+                self.why_not = (f"still upright, the sensor only turned {turned:.0f} degrees" if turned < UPRIGHT_DEG
+                                else f"moving again {last - t:.0f} s after, sensor turned {turned:.0f} degrees")
                 return False
         if last < start + OUT_OF_VIEW_SEC:
             return None
-        return turned is None or turned >= TURNED_DEG or p["peak"] >= 1.5 * self._threshold()
+        ok = turned is None or turned >= TURNED_DEG or p["peak"] >= 1.5 * self._threshold()
+        if not ok:
+            self.why_not = f"only tilted {turned:.0f} degrees after a light jolt"
+        return ok
 
     def _reset(self):
         if getattr(self, "state", "idle") != "idle":
@@ -301,7 +327,7 @@ class Detector:
     def start_from_model(self, confidence):
         """The model is confident this is a fall: start the same check the rules would."""
         with self.lock:
-            if self.state == "idle" and not self.paused and not self.quiet():
+            if self.state == "idle" and not self.paused and not self.quiet() and (self.thermal_fresh() or self.imu_fresh()):
                 self._start(None, "AI model", confidence)
                 return True
         return False
@@ -373,8 +399,10 @@ class Detector:
 
     def tick(self):
         with self.lock:
+            self._forget_stale_posture()
             self._check_pending()
             if (self._long_lie_on() and self.state == "idle" and not self.paused and not self.quiet() and self.lying_armed
+                    and self.thermal_fresh()
                     and self._lying_for() >= LYING_ALERT_SEC
                     and self.activity() != "moving"):
                 self.lying_armed = False

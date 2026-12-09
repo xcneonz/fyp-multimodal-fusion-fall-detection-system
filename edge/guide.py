@@ -20,6 +20,12 @@ def init():
             started_ts  REAL NOT NULL,
             finished_ts REAL
         )""")
+        c.execute("""CREATE TABLE IF NOT EXISTS guide_tours (
+            user_id    INTEGER PRIMARY KEY,
+            step       INTEGER NOT NULL DEFAULT 0,
+            state      TEXT NOT NULL,              -- running / skipped / done
+            updated_ts REAL NOT NULL
+        )""")
         c.execute("""CREATE TABLE IF NOT EXISTS guide_people (
             user_id     INTEGER PRIMARY KEY,
             tips        TEXT,                      -- NULL: the default for their role, else 'on' / 'off'
@@ -227,6 +233,118 @@ def tip_for(user, mode, page):
     if key in _person(user["id"])["seen"]:
         return None
     return {"key": key, "text": t[kind], "at": t.get("at_by_kind", {}).get(kind, t["at"])}
+
+
+TOURS = {
+    "caregiver": [
+        {"view": "monitor", "at": "#me-btn", "title": "Go on duty", "do": "duty",
+         "text": "Falls come to you first while you're on duty. Switch it on here when your shift starts. Let's do it now."},
+        {"view": "monitor", "at": "#hero", "title": "How they are right now",
+         "text": "This tells you at a glance if everything is fine. A possible fall shows here first, with a countdown."},
+        {"view": "monitor", "at": "#stage", "title": "The thermal view",
+         "text": "The sensor only sees warmth, never a picture. You can tell standing, sitting and lying apart."},
+        {"view": "monitor", "at": None, "title": "When a fall is confirmed", "do": "practice",
+         "text": "Your screen turns red and the alarm rings. Tap “I'm on it” so the others know you're going. Try it here: this one is only practice."},
+        {"view": "monitor", "at": "#hero", "title": "After you've checked on them",
+         "text": "Say what happened: a real fall or a false alarm. The family is told about a real fall."},
+        {"view": "care", "at": "#composer", "title": "The care log",
+         "text": "Write a short check-in after you look in. The family reads them here, and can ask you to check on them."},
+        {"view": "events", "at": "#review", "title": "Every possible fall",
+         "text": "Each one is kept with a short thermal replay and what happened next. Add a note to say what you found."},
+        {"view": "settings", "at": "#set-phone", "title": "Alerts on your phone",
+         "text": "Turn on phone alerts so a fall reaches you even when the screen is locked."},
+        {"view": "monitor", "at": None, "title": "You're all set",
+         "text": "You're on duty, and you know where everything is. You can take this tour again from Help."},
+    ],
+    "family": [
+        {"view": "monitor", "at": "#hero", "title": "How they're doing",
+         "text": "This shows how they are right now. The sensor only sees warmth, never a picture."},
+        {"view": "monitor", "at": "#care", "title": "The care team",
+         "text": "Who's looking after them now. Ask for a check-in here and you'll be told when they reply."},
+        {"view": "monitor", "at": None, "title": "If they fall", "do": "practice",
+         "text": "The care team checks on them first. If it's a real fall, you're told straight away, like this practice one."},
+        {"view": "care", "at": "#feed-filter", "title": "The care log",
+         "text": "The care team's check-ins and notes land here, so you know how the day went."},
+        {"view": "settings", "at": "#set-phone", "title": "Alerts on your phone",
+         "text": "Turn on phone alerts so you hear about a fall even when the screen is locked."},
+        {"view": "monitor", "at": None, "title": "You're all set",
+         "text": "That's everything. You can take this tour again from Help."},
+    ],
+    "home_main": [
+        {"view": "monitor", "at": "#hero", "title": "How they're doing",
+         "text": "This tells you at a glance if everything is fine. A possible fall shows here first, with a countdown."},
+        {"view": "monitor", "at": "#stage", "title": "The thermal view",
+         "text": "The sensor only sees warmth, never a picture. You can tell standing, sitting and lying apart."},
+        {"view": "monitor", "at": "#act", "title": "What they're doing, and where",
+         "text": "Standing, sitting or lying, for how long, and where they are in the room."},
+        {"view": "monitor", "at": None, "title": "If they fall", "do": "practice",
+         "text": "Everyone in the family is alerted at once. Tap “I'm on it” so the others know you're going. Try it: this one is only practice."},
+        {"view": "events", "at": "#review", "title": "Every possible fall",
+         "text": "Each one is kept with a short replay, how serious it was, who responded and what happened."},
+        {"view": "devices", "at": "#dev-thermal", "title": "Your sensors",
+         "text": "Start here when something looks wrong. Each sensor says if it's working. Mark the bed here, so lying in bed isn't taken for a fall."},
+        {"view": "users", "at": "[data-invite]", "title": "Bring the family in",
+         "text": "Invite the family here. Each person makes their own account on their phone, and is alerted too."},
+        {"view": "settings", "at": "#set-sos", "title": "In an emergency",
+         "text": "Their age and health information help Kinemera judge how serious a fall is, and tell the ambulance what it needs to know."},
+        {"view": "settings", "at": "#set-phone", "title": "Alerts on your phone",
+         "text": "Turn on phone alerts so a fall reaches you even when the screen is locked."},
+        {"view": "monitor", "at": None, "title": "You're all set",
+         "text": "That's everything. You can take this tour again from Help."},
+    ],
+    "admin": [
+        {"view": "monitor", "at": "#hero", "title": "The room right now",
+         "text": "What the sensors see in the room they watch. Caregivers respond to falls, so you're never woken for one."},
+        {"view": "residents", "at": "#res-list", "title": "Residents and rooms",
+         "text": "Add each resident with their room and what matters if they fall, choose their caregivers, and mark the room the sensors are in."},
+        {"view": "users", "at": "[data-invite]", "title": "Your team and families",
+         "text": "Invite caregivers and families here. Each person makes their own account with the right role."},
+        {"view": "devices", "at": "#dev-thermal", "title": "The sensors",
+         "text": "Check here when something looks wrong. Each sensor says if it's working, and what to do if it isn't."},
+        {"view": "events", "at": "#review", "title": "Every possible fall",
+         "text": "With how serious it was, how fast someone came, and what they found. Export it from here."},
+        {"view": "settings", "at": "#set-sos", "title": "In an emergency",
+         "text": "The emergency number and address shown on the alarm screen, so whoever responds can call for help in one tap."},
+        {"view": "monitor", "at": None, "title": "You're all set",
+         "text": "That's everything. You can take this tour again from Help."},
+    ],
+    "home": [
+        {"view": "monitor", "at": "#hero", "title": "How they're doing",
+         "text": "This tells you at a glance if everything is fine. A possible fall shows here first, with a countdown."},
+        {"view": "monitor", "at": "#stage", "title": "The thermal view",
+         "text": "The sensor only sees warmth, never a picture. You can tell standing, sitting and lying apart."},
+        {"view": "monitor", "at": None, "title": "If they fall", "do": "practice",
+         "text": "Everyone in the family is alerted at once. Tap “I'm on it” so the others know you're going. Try it: this one is only practice."},
+        {"view": "events", "at": "#review", "title": "Every possible fall",
+         "text": "Each one is kept with a short replay, who responded and what happened."},
+        {"view": "settings", "at": "#set-phone", "title": "Alerts on your phone",
+         "text": "Turn on phone alerts so a fall reaches you even when the screen is locked."},
+        {"view": "monitor", "at": None, "title": "You're all set",
+         "text": "That's everything. You can take this tour again from Help."},
+    ],
+}
+
+
+def tour_steps(user, mode):
+    steps_ = TOURS.get(_kind(user, mode))
+    return [s for s in steps_ if not (mode == "home" and s["view"] == "residents")] if steps_ else steps_
+
+
+def tour(user, mode):
+    """{"steps", "step", "state"} for this account's tour, state None before it has started; None for roles without one."""
+    steps_ = tour_steps(user, mode)
+    if not steps_:
+        return None
+    with _lock, _conn() as c:
+        r = c.execute("SELECT step, state FROM guide_tours WHERE user_id = ?", (user["id"],)).fetchone()
+    step = min(r["step"], len(steps_) - 1) if r else 0
+    return {"steps": steps_, "step": step, "state": r["state"] if r else None}
+
+
+def save_tour(user_id, step, state):
+    with _lock, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO guide_tours (user_id, step, state, updated_ts) VALUES (?, ?, ?, ?)",
+                  (user_id, max(0, int(step)), state, time.time()))
 
 
 def welcome_for(user, mode):
