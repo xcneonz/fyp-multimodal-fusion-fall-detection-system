@@ -727,3 +727,7 @@
 2026-12-10 01:02:13,459 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
 2026-12-10 01:02:35,073 INFO thermal source: webcam80
 2026-12-10 01:03:36,754 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt
+2026-12-10 01:32:33,566 INFO dashboard started, thermal=webcam80 phone=http://192.168.100.38:8080
+2026-12-10 01:32:39,793 WARNING phone: No answer from http://192.168.100.38:8080. The phone and laptop must be on the same Wi-Fi (campus or public Wi-Fi usually blocks this, use the phone's hotspot). Keep the phone screen on with Phyphox in front, and close any browser tab showing Phyphox.
+2026-12-10 01:32:44,544 INFO thermal source: webcam80
+2026-12-10 01:33:46,216 WARNING Motion sensor offline: Falls out of the thermal sensor's view can't be felt

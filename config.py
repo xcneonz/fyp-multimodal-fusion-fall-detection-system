@@ -34,6 +34,7 @@ IMU_STREAMS = {
     "acc": {"time": "acc_time", "channels": ["accX", "accY", "accZ"]},
     "gyr": {"time": "gyr_time", "channels": ["gyrX", "gyrY", "gyrZ"]},
 }
+LOCATION_STREAM = {"time": "loc_time", "channels": ["lat", "lon", "accuracy"]}
 
 ACTIVITY_LABELS = [
     "fall_forward", "fall_backward", "fall_side", "fall_slow_collapse",
@@ -52,6 +53,8 @@ IMU_SAMPLES_PER_WINDOW = 100
 
 DASHBOARD_HOST = _env("DASHBOARD_HOST", "127.0.0.1")
 DASHBOARD_PORT = int(_env("DASHBOARD_PORT", "5000"))
+
+NTFY_SERVER = _env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
 
 SMTP_HOST = _env("SMTP_HOST", "")
 SMTP_PORT = int(_env("SMTP_PORT", "587"))

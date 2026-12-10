@@ -1948,3 +1948,53 @@ body[data-view="setup"][data-su-step="test"] #banner { display: none; }
 @media (max-width: 900px) { .help-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .help-clips { grid-template-columns: 1fr 1fr; } .help-video, .help-card { padding: 16px; } }
 .g-skip { font-style: normal; font-size: var(--t-caption); font-weight: 600; color: var(--ink-3); margin-left: 4px; }
+
+.takeover-inner { align-items: start; }
+.takeover h2 { font-size: clamp(48px, 5.4vw, 88px); margin-bottom: 12px; }
+.takeover-text > #sheet-detail { margin: 0 0 22px; }
+.takeover-side { display: grid; gap: 20px; align-content: start; }
+.sheet-resident { display: grid; gap: 10px; margin: 0 0 18px; max-width: 520px; }
+.sheet-resident .sr-who { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; max-width: none; font-size: var(--t-subhead); color: var(--on-red-2); }
+.sheet-resident .sr-who b { font-size: var(--t-title3); font-weight: 650; color: #fff; }
+.sheet-resident .sr-who span + span::before { content: "·"; margin-right: 10px; opacity: .6; }
+.sev-line { --sev: #fff; --sev-ink: #A3170E; border-radius: var(--r-md); background: rgba(0, 0, 0, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+.sev-line[data-level="high"] { --sev: #C2352B; }
+.sev-line[data-level="medium"] { --sev: #D98C00; --sev-ink: #8A5300; }
+.sev-line[data-level="low"] { --sev: #2E9E6A; --sev-ink: #1F7A52; }
+.sev-line summary { display: flex; align-items: center; gap: 12px; min-height: var(--hit); padding: 7px 12px 7px 8px; cursor: pointer; list-style: none; }
+.sev-line summary::-webkit-details-marker { display: none; }
+.sev-line summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: var(--r-md); }
+.sev-tag { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: var(--r-pill); background: #fff; color: var(--sev-ink);
+  font-size: var(--t-footnote); font-weight: 650; white-space: nowrap; }
+.sev-tag .sev-bars b { background: rgba(26, 25, 21, .14); }
+.sev-tag .sev-bars b.on { background: var(--sev); }
+.sev-short { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-subhead); color: #fff; }
+.sev-more { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-footnote); font-weight: 600; color: var(--on-red-2); }
+.sev-more::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-fast); }
+.sev-line[open] .sev-more::after { transform: translateY(2px) rotate(-135deg); }
+.sev-line .sev-lists { margin: 0 12px; padding: 12px 0 14px; border-top-color: rgba(255, 255, 255, .16); }
+.sev-line .sev-list p { color: var(--on-red-2) !important; }
+.sev-line .sev-list li { color: #fff; }
+.sev-line .sev-list li::before { background: #fff; }
+.sev-line .sev-list li.calm::before { background: #9BE3C1; }
+.sev-line .sev-none { margin: 0 12px 12px !important; color: var(--on-red-2) !important; }
+.sheet-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1px; margin: 0 0 14px; max-width: 520px; border-radius: var(--r-md); overflow: hidden;
+  background: rgba(255, 255, 255, .16); }
+.sheet-facts > div { display: block; margin: 0; padding: 10px 14px 12px; background: color-mix(in srgb, var(--takeover) 86%, #000); }
+.sheet-facts dt { font-size: var(--t-footnote); color: var(--on-red-2); }
+.sheet-facts dd { margin: 4px 0 0; font-size: var(--t-body); font-weight: 600; line-height: 1.3; color: #fff; }
+.sheet-facts .takeover-timer dd { font-size: 26px; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sheet-facts .sheet-now[data-tone="ok"] dd { text-decoration: underline 2px; text-underline-offset: 4px; }
+.sheet-sim { margin: 0 0 14px !important; }
+.takeover-side .sheet-plan { margin-top: 0; max-width: none; }
+@media (max-width: 900px) {
+  .takeover h2 { font-size: 44px; }
+  .sheet-facts .takeover-timer dd { font-size: 22px; }
+}.takeover-inner > * { min-width: 0; }
+.sheet-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); }
+.takeover-text > p.sheet-sim { font-size: var(--t-footnote); }
+@media (max-width: 900px) {
+  .takeover-inner { grid-template-columns: minmax(0, 1fr); }
+  .sev-short { display: none; }
+  .sev-line summary { justify-content: space-between; }
+}

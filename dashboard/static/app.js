@@ -531,15 +531,15 @@ function renderStatus() {
 const nowFor = (state) => ["verifying", "confirmed", "responding"].includes(state) && S.status.alert.now && (LIVE || respondsTo(S.status.alert)) ? S.status.alert.now : null;
 
 const voiceCheck = (state) => ["verifying", "confirmed", "responding"].includes(state) && (LIVE || respondsTo(S.status.alert)) && S.status.voice ? S.status.voice.check : null;
-const SAID = { unclear: "Couldn't make out the answer", none: "No answer" };
+const SAID = { unclear: "Couldn't make out their answer", none: "No answer" };
 function saidFor(state) {
   const c = voiceCheck(state), al = S.status && S.status.alert;
   if (!c) return null;
-  if (c.asking) return "Asking now…";
+  if (c.asking) return "Asking them now…";
   const a = c.answer;
   if (!a) return null;
-  if (a.result === "help") return `Asked for help, ${hms(a.t)}`;
-  if (a.result === "okay") return al.now && al.now.down ? "Says okay, but still on the floor" : `Says okay, ${hms(a.t)}`;
+  if (a.result === "help") return `Asked for help at ${hm(a.t)}`;
+  if (a.result === "okay") return al.now && al.now.down ? "Said they're okay, but still on the floor" : `Said they're okay at ${hm(a.t)}`;
   return SAID[a.result];
 }
 const canSay = () => { const v = S.status && S.status.voice; return !!(v && v.ready && v.check); };
@@ -735,6 +735,17 @@ function sevSentence(xs) {
   const t = xs.map((x, i) => (i ? lower(x.text) : x.text));
   return (t.length === 1 ? t[0] : `${t.slice(0, -1).join(", ")} and ${t[t.length - 1]}`) + ".";
 }
+function sevLine(sv) {
+  if (!sv) return "";
+  const f = sv.factors || [];
+  const top = [...f.filter((x) => x.group === "fall" && x.weight > 0), ...f.filter((x) => x.group !== "fall")].slice(0, 2);
+  const them = f.filter((x) => x.group !== "fall"), now = f.filter((x) => x.group === "fall");
+  const list = (title, xs) => xs.length ? `<div class="sev-list"><p>${title}</p><ul>${xs.map((x) => `<li${x.weight < 0 ? ' class="calm"' : ""}>${esc(x.text)}</li>`).join("")}</ul></div>` : "";
+  return `<details class="sev-line" data-level="${sv.level.toLowerCase()}">
+    <summary><span class="sev-tag">${sevBars(SEV_LEVEL[sv.level])}${sv.level} severity</span>${top.length ? `<span class="sev-short">${esc(sevSentence(top).replace(/\.$/, ""))}</span>` : ""}<span class="sev-more">Why</span></summary>
+    ${them.length || now.length ? `<div class="sev-lists">${list("About them", them)}${list("This fall", now)}</div>` : `<p class="sev-none">No warning signs, from them or from this fall.</p>`}
+  </details>`;
+}
 function sevCard(sv) {
   if (!sv) return "";
   const f = sv.factors || sv.reasons.map((t) => ({ text: t, group: "fall" }));
@@ -756,9 +767,13 @@ function renderSheetResident(sos) {
   const name = x ? x.name : who(), age = x ? x.age : e.person_age;
   const health = x ? x.health.replace(/^\d+(, )?/, "") : (e.medical_info || "").split(/[.\n]/)[0].trim();
   const where = x ? x.where : S.settings.room_name;
-  const head = name || health ? `<p class="sr-name"><b>${esc(name || "")}</b>${age ? `, ${age}` : ""}</p><p class="sr-where">${esc(where || "")}</p>${health ? `<p class="sr-health">${esc(health[0].toUpperCase() + health.slice(1))}</p>` : ""}` : "";
-  const html = (head ? `<div class="sr-who">${head}</div>` : "") + sevCard(sv);
-  if ($("sheet-resident").dataset.html !== html) { $("sheet-resident").innerHTML = html; $("sheet-resident").dataset.html = html; }
+  const head = name ? `<p class="sr-who"><b>${esc(name)}${age ? `, ${age}` : ""}</b>${[where, health].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</p>` : "";
+  const html = head + sevLine(sv);
+  if ($("sheet-resident").dataset.html !== html) {
+    const open = !!$("sheet-resident").querySelector("details[open]");
+    $("sheet-resident").innerHTML = html; $("sheet-resident").dataset.html = html;
+    if (open) $("sheet-resident").querySelector("details")?.setAttribute("open", "");
+  }
   $("sheet-resident").hidden = !html;
   const healthSay = x ? x.conditions.map((k) => S.resident.conditions[k]).join(". ") : e.medical_info || "";
   const say = [`${name || "Someone"}${age ? `, aged ${age},` : ""} has had a fall.`,

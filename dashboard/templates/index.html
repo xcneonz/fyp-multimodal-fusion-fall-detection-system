@@ -170,7 +170,7 @@
         <section class="status" id="hero" data-state="connecting" aria-live="assertive" aria-atomic="true">
           <p class="status-kicker"><i class="beat" aria-hidden="true"></i><svg id="hero-icon"><use href="#i-pause"/></svg><span id="hero-kicker">Connecting</span></p>
           <h2 class="fit" id="hero-title">One moment</h2>
-          <p class="now-line said-line" id="hero-said" hidden><span>They said: <b id="hero-said-word"></b></span><span class="voice-sim" data-voice-sim></span></p>
+          <p class="now-line said-line" id="hero-said" hidden><span>Voice check: <b id="hero-said-word"></b></span><span class="voice-sim" data-voice-sim></span></p>
           <p class="status-detail" id="hero-detail">Connecting to the Kinemera hub.</p>
           <div class="countdown" id="hero-countdown" hidden>
             <b class="ticker" id="hero-count" aria-live="off">25</b>
@@ -824,11 +824,14 @@
     <div class="takeover-text">
       <p class="takeover-kicker"><svg><use href="#i-alert"/></svg><span id="sheet-kicker">Living Room</span></p>
       <h2 class="fit" id="sheet-title">Fall detected</h2>
-      <p class="sheet-now sheet-said" id="sheet-said" hidden><span>They said: <b id="sheet-said-word"></b></span><span class="voice-sim" data-voice-sim></span></p>
-      <div class="sheet-resident" id="sheet-resident" hidden></div>
       <p id="sheet-detail">–</p>
-      <p class="sheet-now" id="sheet-now" hidden><i aria-hidden="true"></i><span>Right now: <b id="sheet-now-word"></b></span></p>
-      <div class="takeover-timer"><b id="sheet-timer">0:00</b><span>since the alert</span></div>
+      <div class="sheet-resident" id="sheet-resident" hidden></div>
+      <dl class="sheet-facts">
+        <div class="takeover-timer"><dt>Since the alert</dt><dd id="sheet-timer">0:00</dd></div>
+        <div class="sheet-now" id="sheet-now" hidden><dt>Right now</dt><dd id="sheet-now-word"></dd></div>
+        <div class="sheet-said" id="sheet-said" hidden><dt>Voice check</dt><dd id="sheet-said-word"></dd></div>
+      </dl>
+      <p class="voice-sim sheet-sim" data-voice-sim></p>
       <div class="takeover-actions">
         <button class="btn btn-white" id="sheet-ack">I'm on it</button>
         <button class="btn btn-outline-white" id="sheet-cancel">It's a false alarm</button>
@@ -837,17 +840,19 @@
         <div class="btn-row"><button class="btn btn-outline-white btn-sm" type="button" data-say="on_way">On my way</button><button class="btn btn-outline-white btn-sm" type="button" data-say="stay_still">Stay still, help is coming</button></div></div>
       <div class="sheet-sos" id="sheet-sos" hidden></div>
       <ul class="sheet-contacts" id="sheet-contacts" hidden></ul>
-      <div class="sheet-plan" id="sheet-plan" hidden></div>
       <details class="sheet-info" id="sheet-info" hidden>
         <summary><svg><use href="#i-siren"/></svg>For the ambulance</summary>
         <dl id="sheet-info-list"></dl>
       </details>
       <p class="takeover-note" id="sheet-note"></p>
     </div>
-    <div class="takeover-view">
-      <canvas id="sheet-thermal" aria-label="Replay of the thermal view around the moment of the fall"></canvas>
-      <div class="replay-bar"><i id="replay-progress"></i><b class="replay-mark" id="replay-mark"></b></div>
-      <p class="replay-caption"><span id="replay-label">Replay of the fall</span><span id="replay-time"></span></p>
+    <div class="takeover-side">
+      <div class="takeover-view">
+        <canvas id="sheet-thermal" aria-label="Replay of the thermal view around the moment of the fall"></canvas>
+        <div class="replay-bar"><i id="replay-progress"></i><b class="replay-mark" id="replay-mark"></b></div>
+        <p class="replay-caption"><span id="replay-label">Replay of the fall</span><span id="replay-time"></span></p>
+      </div>
+      <div class="sheet-plan" id="sheet-plan" hidden></div>
     </div>
   </div>
 </div>

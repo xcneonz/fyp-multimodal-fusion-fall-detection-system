@@ -222,6 +222,29 @@ before: the switch in Settings and Devices > Room speaker say what's missing, an
 
 With `--dev`, the alert screen also gets **Simulate: Help / Okay / No answer**, to try it without speaking.
 
+## Phone alerts
+
+A confirmed fall reaches phones with the screen locked and the browser closed, through the free **ntfy** app
+(Android and iPhone). Each user turns it on in **Settings > Phone alerts**: they get a private code, subscribe to it
+in ntfy, and press **Send a test**. The hub posts each alert to the ntfy server (`https://ntfy.sh` by default, or
+your own with `NTFY_SERVER`), and ntfy delivers it to every phone subscribed to that code.
+
+| What happened | Who is told | Priority |
+|---|---|---|
+| Fall confirmed (care centre) | Caregivers on duty | Highest, repeated each minute until someone responds (up to 10 min) |
+| Nobody responded in time, or nobody on duty | Every caregiver | Highest |
+| Fall confirmed (home) | Every family member of that home | Highest |
+| Someone responded, or marked a false alarm | Everyone else who was alerted | Normal |
+| Real fall recorded (care centre) | The resident's family | High |
+| Check-in requested | Caregivers on duty (every caregiver if nobody is) | Normal |
+| Check-in answered | The family member who asked | Normal |
+| A sensor offline for a minute | The admin, or the main account at home (at most every 30 min) | Normal |
+
+Alerts say what happened, who and where, nothing else: no health details, no thermal picture, and not the text of a
+check-in. Tapping one opens Kinemera at the right page when the phone can reach the hub (start it with
+`DASHBOARD_HOST=0.0.0.0`). Every alert sent is listed on the event in Events. The hub needs an internet connection
+for phone alerts; everything else keeps working without one.
+
 ## Event clips
 Every possible fall saves `data/clips/event_<id>.npz`: 10 s before it started and 6 s after
 (same keys as a recording: thermal_ts, thermal_data, acc_ts, acc_data, gyr_ts, gyr_data).
