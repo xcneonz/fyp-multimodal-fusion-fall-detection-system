@@ -1,4 +1,5 @@
 """A care centre's rooms and residents, who looks after whom, how serious an alert is, and the caregiver report."""
+import datetime
 import json
 import re
 import statistics
@@ -37,7 +38,7 @@ HEALTH_WHY = {"blood_thinners": "Takes blood thinners", "osteoporosis": "Fragile
               "dementia": "May not be able to ask for help", "high_fall_risk": "High fall risk", "stroke": "Had a stroke",
               "heart": "Heart condition", "mobility_aid": "Uses a walking aid", "diabetes": "Diabetic"}
 HEALTH_CAP = 4
-FIELDS = ("name", "age", "block", "floor", "room", "bed", "conditions", "notes")
+FIELDS = ("name", "age", "birth_date", "block", "floor", "room", "bed", "conditions", "notes")
 LEVELS = ("Low", "Medium", "High")
 
 
@@ -58,32 +59,70 @@ def init():
         )""")
         c.execute("CREATE TABLE IF NOT EXISTS resident_caregivers (resident_id INTEGER NOT NULL, user_id INTEGER NOT NULL, "
                   "PRIMARY KEY (resident_id, user_id))")
+        c.execute("CREATE TABLE IF NOT EXISTS resident_family (resident_id INTEGER NOT NULL, user_id INTEGER NOT NULL, "
+                  "PRIMARY KEY (resident_id, user_id))")
+        if "birth_date" not in {r[1] for r in c.execute("PRAGMA table_info(residents)")}:
+            c.execute("ALTER TABLE residents ADD COLUMN birth_date TEXT NOT NULL DEFAULT ''")
 
 
-def _row(r, carers=None):
+def age_from(birth, today=None):
+    try:
+        b = datetime.date.fromisoformat(str(birth))
+    except (TypeError, ValueError):
+        return None
+    t = today or datetime.date.today()
+    return t.year - b.year - ((t.month, t.day) < (b.month, b.day))
+
+
+def parse_birth(raw):
+    """(iso date, age, None) or (None, None, what's wrong)."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return None, None, "Enter their date of birth."
+    try:
+        b = datetime.date.fromisoformat(raw)
+    except ValueError:
+        return None, None, "Enter a real date, like 14 3 1942."
+    if b > datetime.date.today():
+        return None, None, "The date of birth must be in the past."
+    age = age_from(b.isoformat())
+    if age >= 125:
+        return None, None, "Check the year."
+    return b.isoformat(), age, None
+
+
+def _row(r, carers=None, family=None):
     d = dict(r)
+    if d.get("birth_date"):
+        d["age"] = age_from(d["birth_date"])
     d["conditions"] = [k for k in json.loads(d["conditions"] or "[]") if k in CONDITIONS]
     d["where"] = label(d)
     d["health"] = health_line(d)
     if carers is not None:
         d["caregivers"] = carers.get(d["id"], [])
+    if family is not None:
+        d["family"] = family.get(d["id"], [])
     return d
 
 
-def _carers():
+def _links(table):
     with _lock, _conn() as c:
-        rows = c.execute("SELECT resident_id, user_id FROM resident_caregivers").fetchall()
+        rows = c.execute(f"SELECT resident_id, user_id FROM {table}").fetchall()
     out = {}
     for r in rows:
         out.setdefault(r["resident_id"], []).append(r["user_id"])
     return out
 
 
+def _carers():
+    return _links("resident_caregivers")
+
+
 def all_residents():
     with _lock, _conn() as c:
         rows = c.execute("SELECT * FROM residents WHERE active = 1 ORDER BY block, floor, room, bed, name").fetchall()
-    carers = _carers()
-    return [_row(r, carers) for r in rows]
+    carers, family = _carers(), _links("resident_family")
+    return [_row(r, carers, family) for r in rows]
 
 
 def get(resident_id):
@@ -91,7 +130,23 @@ def get(resident_id):
         return None
     with _lock, _conn() as c:
         r = c.execute("SELECT * FROM residents WHERE id = ? AND active = 1", (resident_id,)).fetchone()
-    return _row(r, _carers()) if r else None
+    return _row(r, _carers(), _links("resident_family")) if r else None
+
+
+def assign_family(resident_id, user_ids):
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM resident_family WHERE resident_id = ?", (resident_id,))
+        c.executemany("INSERT INTO resident_family (resident_id, user_id) VALUES (?, ?)", [(resident_id, int(u)) for u in set(user_ids)])
+
+
+def of_family(user_id):
+    """The residents a family member belongs to (empty: not linked, so they see the centre as before)."""
+    return [r["id"] for r in all_residents() if user_id in r["family"]]
+
+
+def family_of(resident_id):
+    r = get(resident_id)
+    return r["family"] if r else []
 
 
 def clean(data):
@@ -101,16 +156,9 @@ def clean(data):
     if not name:
         errors["name"] = "Enter the resident's name."
     out["name"] = name[:60]
-    age = data.get("age")
-    if age in (None, ""):
-        out["age"] = None
-    else:
-        try:
-            out["age"] = int(age)
-            if not 0 < out["age"] < 125:
-                raise ValueError
-        except (TypeError, ValueError):
-            errors["age"] = "Enter an age in years."
+    out["birth_date"], out["age"], problem = parse_birth(data.get("birth_date"))
+    if problem:
+        errors["birth_date"] = problem
     for k, n in (("block", 20), ("floor", 20), ("room", 20), ("bed", 20)):
         out[k] = str(data.get(k, "")).strip()[:n]
     if not out["room"]:
@@ -137,6 +185,7 @@ def remove(resident_id):
     with _lock, _conn() as c:
         c.execute("UPDATE residents SET active = 0 WHERE id = ?", (resident_id,))
         c.execute("DELETE FROM resident_caregivers WHERE resident_id = ?", (resident_id,))
+        c.execute("DELETE FROM resident_family WHERE resident_id = ?", (resident_id,))
 
 
 def assign(resident_id, user_ids):
@@ -195,7 +244,7 @@ def profile(resident=None, settings=None):
     if resident:
         return {"age": resident.get("age"), "conditions": sorted(set(resident.get("conditions", [])) | set(conditions_in(resident.get("notes"))))}
     s = settings or {}
-    age = s.get("person_age")
+    age = age_from(s["person_birth"]) if s.get("person_birth") else s.get("person_age")
     return {"age": int(age) if str(age or "").isdigit() else None, "conditions": conditions_in(s.get("medical_info"))}
 
 

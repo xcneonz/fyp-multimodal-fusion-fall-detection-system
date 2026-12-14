@@ -8,7 +8,7 @@ from edge.db import _conn, _lock
 from edge.kit import CODE_DIGITS, ID_CHARS, clean
 
 OWN = ("person_name", "room_name", "verification_sec", "sensitivity", "rest_zones", "emergency_number", "address",
-       "medical_info", "doctor", "still_alert_hours", "bed_alert_min", "voice_checkin", "voice", "person_age")
+       "medical_info", "doctor", "still_alert_hours", "bed_alert_min", "voice_checkin", "voice", "person_age", "person_birth")
 
 
 def init():

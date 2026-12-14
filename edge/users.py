@@ -39,10 +39,7 @@ def caps(user, mode, dev=False):
         key = "family_centre" if mode != "home" else ("family_home_primary" if user.get("is_primary") else "family_home")
     else:
         key = role
-    out = set(CAPS.get(key, ())) | (DEV_CAPS.get(role, set()) if dev else set())
-    if user.get("home_id") is not None:
-        out.discard("manage_users")
-    return out
+    return set(CAPS.get(key, ())) | (DEV_CAPS.get(role, set()) if dev else set())
 
 
 def invite_roles(user, mode):
@@ -130,8 +127,9 @@ def init():
             used_ts    REAL
         )""")
         c.execute("CREATE TABLE IF NOT EXISTS care_reads (user_id INTEGER PRIMARY KEY, seen_ts REAL NOT NULL)")
-        if "resident_id" not in {r[1] for r in c.execute("PRAGMA table_info(notes)")}:
-            c.execute("ALTER TABLE notes ADD COLUMN resident_id INTEGER")
+        for table in ("notes", "invites"):
+            if "resident_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN resident_id INTEGER")
     homes.init()
     guide.init()
     from edge import alerts, residents
@@ -247,6 +245,8 @@ def temp_password():
 def verify(username, password):
     """Returns (user row, None) or (None, reason)."""
     row = by_username(username or "")
+    if row is None and "@" in (username or ""):
+        row = by_email(username, active_only=False)
     now = time.time()
     if row is None:
         check_password_hash(generate_password_hash("x"), password or "")
@@ -314,7 +314,7 @@ def _invite_public(row):
     return d
 
 
-def create_invite(role, by, name="", relationship=""):
+def create_invite(role, by, name="", relationship="", resident_id=None):
     """by = the signed-in account dict."""
     now = time.time()
     with _lock, _conn() as c:
@@ -323,9 +323,9 @@ def create_invite(role, by, name="", relationship=""):
             if not c.execute("SELECT 1 FROM invites WHERE code = ?", (code,)).fetchone():
                 break
         cur = c.execute("INSERT INTO invites (code, role, name, relationship, created_by, created_name, created_ts, "
-                        "expires_ts, home_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "expires_ts, home_id, resident_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (code, role, name.strip()[:40], relationship.strip()[:30], by["id"], by["name"], now,
-                         now + INVITE_DAYS * 86400, by.get("home_id")))
+                         now + INVITE_DAYS * 86400, by.get("home_id"), resident_id))
         row = c.execute("SELECT * FROM invites WHERE id = ?", (cur.lastrowid,)).fetchone()
     return _invite_public(row)
 
@@ -386,6 +386,8 @@ def join(code, username, name, password, phone="", relationship="", email=""):
             (username.strip(), name.strip(), inv["role"], generate_password_hash(password), phone.strip(),
              (relationship or inv["relationship"]).strip()[:30], now, now, inv["home_id"], email.strip()))
         c.execute("UPDATE invites SET used_by = ? WHERE id = ?", (cur.lastrowid, inv["id"]))
+        if inv["resident_id"] is not None and inv["role"] == "family":
+            c.execute("INSERT OR IGNORE INTO resident_family (resident_id, user_id) VALUES (?, ?)", (inv["resident_id"], cur.lastrowid))
         return cur.lastrowid, None
 
 
@@ -445,11 +447,12 @@ def audit_log(limit=300, home=None):
     return [dict(r) for r in rows]
 
 
-def add_note(user, kind, text, event_id=None):
+def add_note(user, kind, text, event_id=None, resident_id=None):
+    if resident_id is None and user.get("home_id") is None:
+        resident_id = _db.here.get("resident")
     with _lock, _conn() as c:
         cur = c.execute("INSERT INTO notes (ts, user_id, author, role, kind, text, event_id, resident_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        (time.time(), user["id"], user["name"], user["role"], kind, text.strip()[:600], event_id,
-                         _db.here.get("resident") if user.get("home_id") is None else None))
+                        (time.time(), user["id"], user["name"], user["role"], kind, text.strip()[:600], event_id, resident_id))
         return cur.lastrowid
 
 
@@ -512,17 +515,20 @@ def inbox(user_id):
             "waiting": dict(waiting) if waiting else None}
 
 
-def care_summary(home=None):
+def care_summary(home=None, resident_ids=None):
     """What the family home screen and the status bar need: who's on duty, last check-in, open requests."""
     if home is not None:
         return {"on_duty": [], "caregivers": [], "family": contacts("family", home), "admins": [],
                 "last_checkin": None, "last_note": None, "open_requests": []}
+    only, args = "", ()
+    if resident_ids:
+        only, args = f" AND resident_id IN ({','.join('?' * len(resident_ids))})", tuple(resident_ids)
     with _lock, _conn() as c:
-        last = c.execute("SELECT ts, author, text FROM notes WHERE kind = 'checkin' ORDER BY ts DESC LIMIT 1").fetchone()
-        last_note = c.execute("SELECT ts, author, text, kind FROM notes WHERE kind IN ('note', 'checkin') "
-                              "ORDER BY ts DESC LIMIT 1").fetchone()
-        reqs = c.execute("SELECT id, ts, author, text FROM notes WHERE kind = 'request' AND done_ts IS NULL "
-                         "ORDER BY ts").fetchall()
+        last = c.execute(f"SELECT ts, author, text FROM notes WHERE kind = 'checkin'{only} ORDER BY ts DESC LIMIT 1", args).fetchone()
+        last_note = c.execute(f"SELECT ts, author, text, kind FROM notes WHERE kind IN ('note', 'checkin'){only} "
+                              "ORDER BY ts DESC LIMIT 1", args).fetchone()
+        reqs = c.execute(f"SELECT id, ts, author, text FROM notes WHERE kind = 'request' AND done_ts IS NULL{only} "
+                         "ORDER BY ts", args).fetchall()
     return {"on_duty": on_duty(), "caregivers": contacts("caregiver"), "family": contacts("family"),
             "admins": contacts("admin"),
             "last_checkin": dict(last) if last else None,

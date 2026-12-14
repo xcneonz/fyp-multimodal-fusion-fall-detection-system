@@ -103,7 +103,7 @@ function holdOff(btn, wait) {
 loginForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = values(loginForm);
-  const missing = !f.username.trim() ? { username: "Enter your username." } : !f.password ? { password: "Enter your password." } : null;
+  const missing = !f.username.trim() ? { username: "Enter your username or email." } : !f.password ? { password: "Enter your password." } : null;
   if (missing) { showErrors(loginForm, { errors: missing }); return; }
   const res = await submitting(loginForm, () => send("/api/login", { username: f.username, password: f.password, remember: !!f.remember }),
                                loginForm.password);

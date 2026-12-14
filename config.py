@@ -28,7 +28,7 @@ VOSK_MODEL_DIR = ROOT / "models" / "vosk"
 VOICE_MIC = _env("VOICE_MIC", "")
 
 USE_MOCK_IMU = _env("MOCK_IMU", "0") == "1"
-PHONE_URL = "http://192.168.100.38:8080"
+PHONE_URL = " #phone url "
 
 IMU_STREAMS = {
     "acc": {"time": "acc_time", "channels": ["accX", "accY", "accZ"]},

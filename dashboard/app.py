@@ -662,9 +662,48 @@ def family_payload(p):
     return out
 
 
+def family_residents(u):
+    """The residents a care centre family member is linked to; empty means not linked yet (they see the whole centre)."""
+    if u and u["role"] == "family" and place(u) is None and _mode(u) == "centre":
+        return residents.of_family(u["id"])
+    return []
+
+
+def _fall_news_for(rids):
+    with db._lock, db._conn() as c:
+        e = c.execute(f"SELECT * FROM events WHERE home_id IS NULL AND outcome = ? AND outcome_ts > ? AND resident_id IN "
+                      f"({','.join('?' * len(rids))}) ORDER BY outcome_ts DESC LIMIT 1", (db.REAL_FALL, time.time() - 12 * 3600, *rids)).fetchone()
+    if not e:
+        return None
+    by = e["outcome_by"] or e["responder"] or ""
+    phone = next((c["phone"] for c in users.contacts("caregiver") if c["name"] == by), "")
+    return {"id": e["id"], "ts": e["ts"], "outcome_ts": e["outcome_ts"], "by": by, "phone": phone, "test": e["detector"] == "test"}
+
+
+def family_view(p, rids):
+    out = family_payload(p)
+    if rids:
+        out["recent"] = [e for e in out.get("recent", []) if e.get("resident_id") in rids]
+        out["fall_news"] = _fall_news_for(rids)
+        out["care"] = users.care_summary(None, rids)
+    return out
+
+
+family_rooms = {}
+
+
+def _family_room(rids):
+    key = "fam-" + "-".join(str(r) for r in sorted(rids))
+    family_rooms[key] = sorted(rids)
+    return key
+
+
 def _send_status(home, p):
     socketio.emit("status", p, to=room("full", home))
     socketio.emit("status", family_payload(p), to=room("summary", home))
+    if home is None:
+        for key, rids in list(family_rooms.items()):
+            socketio.emit("status", family_view(p, rids), to=key)
 
 
 def broadcast_status(others=False):
@@ -1093,10 +1132,11 @@ def _invite_for_page(inv):
     """What the join page shows about an invite."""
     s = settings.of(inv.get("home_id"))
     mode = s.get("care_mode", "centre")
+    r = residents.get(inv.get("resident_id"))
     return {"code": inv["code_shown"], "role": inv["role"], "role_name": ROLE_NAMES[inv["role"]],
             "name": inv["name"], "relationship": inv["relationship"], "from": inv["created_name"],
-            "person": s.get("person_name") or "", "room": s.get("room_name", ""), "place": s.get("place_name", ""),
-            "mode": mode, "expires_ts": inv["expires_ts"]}
+            "person": r["name"] if r else s.get("person_name") or "", "room": r["where"] if r else s.get("room_name", ""),
+            "place": s.get("place_name", ""), "mode": mode, "expires_ts": inv["expires_ts"]}
 
 
 @app.get("/join")
@@ -1355,7 +1395,13 @@ def _join_base():
 def _with_link(inv):
     inv = dict(inv)
     inv["link"] = f"{_join_base()}/join/{inv['code']}"
+    r = residents.get(inv.get("resident_id"))
+    inv["resident_name"] = r["name"] if r else ""
     return inv
+
+
+def _needs_resident(u, role):
+    return role == "family" and place(u) is None and _mode(u) == "centre"
 
 
 @app.get("/api/invites")
@@ -1364,6 +1410,17 @@ def api_invites():
     u = current_user()
     mine = None if can(u, "manage_users") else u["id"]
     return jsonify([_with_link(i) for i in users.pending_invites(created_by=mine, home=place(u))])
+
+
+@app.get("/api/invites/residents")
+@allow("invite")
+def api_invite_residents():
+    u = current_user()
+    if not _needs_resident(u, "family"):
+        return jsonify([])
+    mine = {r["id"] for r in residents.of_caregiver(u["id"])} if u["role"] == "caregiver" else set()
+    rows = sorted(residents.all_residents(), key=lambda r: (r["id"] not in mine, r["name"].lower()))
+    return jsonify([{"id": r["id"], "name": r["name"], "where": r["where"], "mine": r["id"] in mine} for r in rows])
 
 
 AUTO_TICK = ("sensor", "zones", "emergency", "family", "caregivers", "test")
@@ -1429,8 +1486,10 @@ def guide_check(u, step):
         n = len(s.get("rest_zones") or [])
         return {"ok": n > 0, "say": f"{n} marked." if n else "Nothing marked yet."}
     if step == "emergency":
-        ok_ = bool(str(s.get("address") or "").strip())
-        return {"ok": ok_, "say": "The address is saved." if ok_ else "Add the address, so help knows where to come."}
+        addr, born = bool(str(s.get("address") or "").strip()), bool(s.get("person_birth")) or _mode(u) != "home"
+        return {"ok": addr and born, "say": "The address is saved." if addr and born
+                else "Add the address, so help knows where to come." if not addr
+                else "Add their date of birth, so the alert can judge how serious a fall is."}
     if step in ("family", "caregivers"):
         role = "family" if step == "family" else "caregiver"
         people = [x for x in users.list_users(home) if x["active"] and x["role"] == role and x["id"] != u["id"]]
@@ -1539,7 +1598,7 @@ def api_guide_tip_save():
 def api_guide_tour():
     u = current_user()
     t = guide.tour(u, _mode(u))
-    return jsonify({**(t or {"steps": None}), "paused": _alert_open(u)})
+    return jsonify({**(t or {"steps": None}), "paused": _alert_open(u), "fresh": not guide.is_welcomed(u["id"])})
 
 
 @app.post("/api/guide/tour")
@@ -1574,10 +1633,19 @@ def api_invites_add():
         errors["name"] = "Keep it under 40 characters."
     if len(rel) > 30:
         errors["relationship"] = "Keep it under 30 characters."
+    resident = None
+    if _needs_resident(u, role) and residents.all_residents():
+        try:
+            resident = residents.get(int(b.get("resident_id")))
+        except (TypeError, ValueError):
+            resident = None
+        if not resident:
+            errors["resident_id"] = "Choose the resident they're family of."
     if errors:
         return jsonify({"errors": errors}), 400
-    inv = users.create_invite(role, u, name, rel)
-    users.audit(u["id"], u["name"], "Created an invite", f"{ROLE_NAMES[role]}{' for ' + name if name else ''}, code {inv['code_shown']}")
+    inv = users.create_invite(role, u, name, rel, resident["id"] if resident else None)
+    users.audit(u["id"], u["name"], "Created an invite", f"{ROLE_NAMES[role]}{' for ' + name if name else ''}"
+                f"{', family of ' + resident['name'] if resident else ''}, code {inv['code_shown']}")
     return jsonify(_with_link(inv))
 
 
@@ -1697,8 +1765,18 @@ def api_sensors():
 @app.get("/api/care")
 @allow("care_read")
 def api_care():
-    return jsonify({"notes": users.list_notes(limit=300), "summary": users.care_summary(), "notices": db.list_notices(100),
-                    "contacts": {"caregiver": users.contacts("caregiver"), "family": users.contacts("family")}})
+    u = current_user()
+    rids = family_residents(u)
+    notes, cg, fam = users.list_notes(limit=300), users.contacts("caregiver"), users.contacts("family")
+    if rids:
+        mine = [residents.get(r) for r in rids]
+        family_ids = {i for r in mine if r for i in r["family"]} | {u["id"]}
+        carer_ids = {i for r in mine if r for i in r["caregivers"]}
+        notes = [n for n in notes if n.get("resident_id") in rids or n["user_id"] == u["id"]]
+        fam = [p for p in fam if p["id"] in family_ids]
+        cg = [p for p in cg if p["id"] in carer_ids] or cg
+    return jsonify({"notes": notes, "summary": users.care_summary(None, rids or None), "notices": db.list_notices(100),
+                    "contacts": {"caregiver": cg, "family": fam}})
 
 
 @app.post("/api/care")
@@ -1714,14 +1792,18 @@ def api_care_add():
         return jsonify({"errors": {"text": "Write the note first."}}), 400
     if kind == "checkin" and not text:
         text = "Checked in. All good."
-    nid = users.add_note(u, kind, text)
+    rids = family_residents(u)
+    nid = users.add_note(u, kind, text, resident_id=rids[0] if rids else None)
     users.audit(u["id"], u["name"], {"note": "Wrote a care note", "checkin": "Checked in",
                                      "request": "Asked for a check-in"}[kind], text[:80])
     refresh_care(force=True)
     socketio.emit("care", {"id": nid, "kind": kind, "author": u["name"], "text": text}, to=room("place", None))
     if kind == "request":
         home = place(u)
-        tell(alerts.CHECKIN_ASKED, alerts.who(alerts.CHECKIN_ASKED, home, _place_mode(home)), home, path="#/care", by=u["name"])
+        people = alerts.who(alerts.CHECKIN_ASKED, home, _place_mode(home))
+        theirs = {i for r in rids for i in (residents.get(r) or {}).get("caregivers", [])}
+        people = [p for p in people if p["id"] in theirs] or people
+        tell(alerts.CHECKIN_ASKED, people, home, path="#/care", by=u["name"])
     return jsonify(users.get_note(nid))
 
 
@@ -1806,7 +1888,7 @@ def api_summary():
 def api_status():
     u = current_user()
     p = status_payload(place(u))
-    return jsonify(p if _full_status(u) else family_payload(p))
+    return jsonify(p if _full_status(u) else family_view(p, family_residents(u)))
 
 
 def _event_here(event_id, u):
@@ -1838,6 +1920,9 @@ def _with_clip(rows):
 def api_events():
     u = current_user()
     rows = _with_clip(db.list_events(request.args.get("kind", "all"), home=place(u)))
+    rids = family_residents(u)
+    if rids:
+        rows = [r for r in rows if r.get("resident_id") in rids]
     if not (can(u, "respond") or can(u, "manage_users")):
         for r in rows:
             r.pop("severity", None)
@@ -1953,8 +2038,11 @@ def _settings_for(u):
 def api_emergency():
     """The emergency number, address and health information, for whoever responds."""
     s = settings.of(place(current_user()))
-    return jsonify({k: s.get(k, "") for k in ("person_name", "room_name", "place_name", "emergency_number",
-                                               "address", "medical_info", "doctor", "person_age")})
+    out = {k: s.get(k, "") for k in ("person_name", "room_name", "place_name", "emergency_number",
+                                     "address", "medical_info", "doctor", "person_age", "person_birth")}
+    if out["person_birth"]:
+        out["person_age"] = residents.age_from(out["person_birth"])
+    return jsonify(out)
 
 
 def _phone_base():
@@ -2043,6 +2131,7 @@ def api_residents():
     out = {"residents": rows, "watching": settings.of(None).get("resident_id"), "conditions": residents.CONDITIONS}
     if can(u, "manage_users"):
         out["caregivers"] = [{"id": c["id"], "name": c["name"]} for c in users.contacts("caregiver")]
+        out["family_accounts"] = [{"id": c["id"], "name": c["name"], "relationship": c["relationship"]} for c in users.contacts("family")]
     return jsonify(out)
 
 
@@ -2056,7 +2145,10 @@ def _resident_body(rid=None):
     if isinstance(b.get("caregivers"), list):
         ids = {c["id"] for c in users.contacts("caregiver")}
         residents.assign(r["id"], [i for i in b["caregivers"] if i in ids])
-        r = residents.get(r["id"])
+    if isinstance(b.get("family"), list):
+        ids = {c["id"] for c in users.contacts("family")}
+        residents.assign_family(r["id"], [i for i in b["family"] if i in ids])
+    r = residents.get(r["id"])
     if rid is not None and settings.of(None).get("resident_id") == rid:
         _watch(r)
     users.audit(u["id"], u["name"], "Added a resident" if rid is None else "Changed a resident", f"{r['name']}, {r['where']}")
@@ -2156,7 +2248,7 @@ def room_spot(home):
 ROOM_SETTINGS = ("room_name", "person_name", "verification_sec", "sensitivity",
                  "rest_zones", "still_alert_hours", "bed_alert_min", "voice_checkin", "voice")
 SETTING_CAPS = {
-    "configure": ROOM_SETTINGS + ("place_name", "escalate_after_sec", "emergency_number", "address", "medical_info", "doctor", "person_age"),
+    "configure": ROOM_SETTINGS + ("place_name", "escalate_after_sec", "emergency_number", "address", "medical_info", "doctor", "person_age", "person_birth"),
     "room_settings": ROOM_SETTINGS,
     "research": ("detector_mode", "ai_threshold"),
 }
@@ -2196,7 +2288,7 @@ CHANGE_WORDS = {
     "verification_sec": "Countdown before the alarm", "sensitivity": "Impact sensitivity", "rest_zones": "Beds and sofas",
     "still_alert_hours": "No movement during the day", "bed_alert_min": "Out of bed at night", "voice_checkin": "Voice check-in", "voice": "Voice",
     "escalate_after_sec": "Alert every caregiver after", "emergency_number": "Emergency number", "address": "Where to send help",
-    "medical_info": "Health information", "doctor": "Doctor or clinic", "person_age": "Their age", "detector_mode": "Who decides when to check",
+    "medical_info": "Health information", "doctor": "Doctor or clinic", "person_age": "Their age", "person_birth": "Date of birth", "detector_mode": "Who decides when to check",
     "ai_threshold": "Start a fall check at", "name": "Name", "role": "Role", "phone": "Phone", "relationship": "Relationship",
     "email": "Email", "active": "Can sign in", "on_duty": "On duty",
 }
@@ -2284,6 +2376,12 @@ def api_save_settings():
             data["person_age"] = int(raw)
         else:
             errors["person_age"] = "Enter an age in years."
+    if "person_birth" in data:
+        data["person_birth"], age, problem = residents.parse_birth(data["person_birth"])
+        if problem:
+            errors["person_birth"] = problem
+        else:
+            data["person_age"] = age
     if "emergency_number" in data:
         data["emergency_number"] = str(data["emergency_number"] or "").strip()
         if not re.fullmatch(r"\+?[\d\s()-]{0,20}", data["emergency_number"]):
@@ -2480,7 +2578,8 @@ def on_connect():
     home = place(u)
     if can(u, "monitor") or can(u, "devices") or can(u, "heat_view"):
         join_room(room("live", home))
-    join_room(room("full" if _full_status(u) else "summary", home))
+    rids = family_residents(u)
+    join_room(room("full", home) if _full_status(u) else _family_room(rids) if rids else room("summary", home))
     join_room(room("place", home))
     if can(u, "manage_users"):
         join_room(room("managers", home))
@@ -2567,8 +2666,11 @@ def on_outcome(data=None):
     if outcome == db.REAL_FALL and fall_news(place(u)):
         users.audit(None, "System", "Family alerted", f"Event {event_id}: a real fall, recorded by {u['name']}")
         home = place(u)
-        tell(alerts.REAL_FALL, alerts.who(alerts.REAL_FALL, home, _place_mode(home)), home, event_id=event_id,
-             by=u["name"], test=e["detector"] == "test")
+        people = alerts.who(alerts.REAL_FALL, home, _place_mode(home))
+        linked = set(residents.family_of(e["resident_id"])) if e["resident_id"] else set()
+        everyone_linked = {i for r in residents.all_residents() for i in r["family"]}
+        people = [p for p in people if p["id"] in linked] if linked else [p for p in people if p["id"] not in everyone_linked]
+        tell(alerts.REAL_FALL, people, home, event_id=event_id, by=u["name"], test=e["detector"] == "test")
     socketio.emit("outcome", {"event_id": event_id, "outcome": outcome, "by": u["name"], "by_id": u["id"],
                               "test": e["detector"] == "test"}, to=room("place", place(u)))
     broadcast_status()

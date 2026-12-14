@@ -628,7 +628,14 @@
         <form id="res-form" class="inv-step" novalidate>
           <header class="pp-head"><h3 id="res-title">Add a resident</h3><button type="button" class="icon-btn" id="res-close" aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
           <label class="field"><span>Name</span><input name="name" maxlength="60" autocomplete="off" placeholder="e.g. Mdm Tan Siew Lan"><small class="err" data-err="name"></small></label>
-          <label class="field"><span>Age <em>optional</em></span><input name="age" inputmode="numeric" maxlength="3" autocomplete="off"><small class="err" data-err="age"></small></label>
+          <div class="field"><span id="lbl-res-dob">Date of birth</span>
+            <div class="dob-row" role="group" aria-labelledby="lbl-res-dob" id="res-dob">
+              <label><small>Day</small><input class="dob-d" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="DD"></label>
+              <label><small>Month</small><input class="dob-m" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="MM"></label>
+              <label><small>Year</small><input class="dob-y" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="YYYY"></label>
+              <span class="dob-age" aria-live="polite"></span>
+            </div>
+            <small>Their age is worked out from it, and helps judge how serious a fall is.</small><small class="err" data-err="birth_date"></small></div>
           <div class="res-where">
             <label class="field"><span>Block</span><input name="block" maxlength="20" autocomplete="off" placeholder="B"></label>
             <label class="field"><span>Level</span><input name="floor" maxlength="20" autocomplete="off" placeholder="2"></label>
@@ -653,7 +660,7 @@
       <div class="settings-body">
       <h3 class="settings-group" data-cap="configure room_settings">This room</h3>
       <form class="settings" id="settings-form" novalidate>
-        <fieldset class="spot" id="set-room" data-cap="configure room_settings">
+        <fieldset class="spot" id="set-room" data-cap="configure room_settings" data-care="home">
           <legend>Who and where</legend>
           <label class="field" data-care="centre" data-setting="place_name"><span>Care centre name <em>optional</em></span><input name="place_name" maxlength="60" autocomplete="off" placeholder="e.g. Sunrise Care Home"><small>Shown to families when they open an invite.</small></label>
           <label class="field" data-setting="room_name"><span>Room name</span><input name="room_name" maxlength="40" required autocomplete="off" placeholder="Type the room"><small class="err" data-err="room_name"></small></label>
@@ -737,7 +744,14 @@
           <p class="field-help" id="sos-help">Shown on the alert screen, so whoever responds can call for help in one tap and tell the ambulance what it needs to know. Only the users who respond or look after them can see it.</p>
           <label class="field" data-setting="emergency_number"><span>Emergency number</span><input name="emergency_number" maxlength="20" inputmode="tel" autocomplete="off" placeholder="Type the number" data-picks="999|112"><small class="err" data-err="emergency_number"></small></label>
           <label class="field" data-setting="address"><span>Where to send help <em>optional</em></span><textarea name="address" rows="2" maxlength="200" autocomplete="off"></textarea><small>The address, which floor, and how to get in.</small><small class="err" data-err="address"></small></label>
-          <label class="field" data-setting="person_age"><span>Their age <em>optional</em></span><input name="person_age" maxlength="3" inputmode="numeric" autocomplete="off"><small>Used to judge how serious a fall is.</small><small class="err" data-err="person_age"></small></label>
+          <div class="field" data-setting="person_birth" data-care="home"><span id="lbl-sos-dob">Their date of birth</span>
+            <div class="dob-row" role="group" aria-labelledby="lbl-sos-dob" id="sos-dob">
+              <label><small>Day</small><input class="dob-d" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="DD"></label>
+              <label><small>Month</small><input class="dob-m" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="MM"></label>
+              <label><small>Year</small><input class="dob-y" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="YYYY"></label>
+              <span class="dob-age" aria-live="polite"></span>
+            </div>
+            <small>Used to judge how serious a fall is.</small><small class="err" data-err="person_birth"></small></div>
           <label class="field" data-setting="medical_info"><span>Health information <em>optional</em></span><textarea name="medical_info" rows="3" maxlength="600" autocomplete="off" placeholder="e.g. Takes warfarin. Allergic to penicillin." data-picks-add="Diabetic|High blood pressure|Heart condition|Takes blood thinners|Dementia|Uses a walking aid|Hard of hearing"></textarea><small>Tap what applies, then add medicines and allergies: the first things paramedics ask.</small><small class="err" data-err="medical_info"></small></label>
           <label class="field" data-setting="doctor"><span>Doctor or clinic <em>optional</em></span><input name="doctor" maxlength="120" autocomplete="off" placeholder="e.g. Dr Lim, Klinik Melati, 03-1234 5678"><small class="err" data-err="doctor"></small></label>
         </fieldset>
@@ -909,6 +923,7 @@
       <small class="err" data-err="role"></small>
     </div>
     <label class="field"><span>Who's it for?</span><input name="name" maxlength="40" autocomplete="off" required placeholder="Their name, e.g. Omar"><small>Fills in their name on the join page, and tells you which invite is whose.</small><small class="err" data-err="name"></small></label>
+    <label class="field" id="inv-res" hidden><span>Family of</span><select name="resident_id"></select><small id="inv-res-help">They'll only see this resident.</small><small class="err" data-err="resident_id"></small></label>
     <label class="field" id="inv-rel"><span id="inv-rel-label">Relationship <em>optional</em></span><input name="relationship" maxlength="30" autocomplete="off" placeholder="Type how they're related" data-picks="Daughter|Son|Granddaughter|Grandson|Wife|Husband"><small class="err" data-err="relationship"></small></label>
     <button class="btn btn-primary btn-block" type="submit"><svg><use href="#i-send"/></svg>Create invite</button>
     <div class="inv-open" id="inv-open" hidden><h4>Waiting to be used</h4><ul id="inv-open-list"></ul></div>

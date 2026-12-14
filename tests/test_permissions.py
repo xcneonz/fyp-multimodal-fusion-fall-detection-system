@@ -221,13 +221,14 @@ if MODE == "centre":
     r = anon.post("/api/kit/find", json={"setup_code": hcode}, headers=H); ok(r.get_json()["url"] == f"/start?code={hcode}", "Sign up > I have my own kit finds it here")
     h = client(); r = h.post("/api/setup", json={"setup_code": hcode, "care_mode": "home", "name": "Aisha Rahman", "email": "aisha@example.com", "username": "aisha", "password": "aisha-pass-1", "person_name": "Grandma", "room_name": "Living room", "relationship": "Granddaughter"}, headers=H)
     ok(r.status_code == 200, "the family signs up with the kit")
-    hm = h.get("/api/me").get_json(); ok(hm["is_primary"] and hm["home_id"] == kitj["id"] and set(hm["caps"]) == users.CAPS["family_home_primary"] - {"manage_users"}, "they're the home's main account, with home permissions (accounts stay with the admin)")
+    hm = h.get("/api/me").get_json(); ok(hm["is_primary"] and hm["home_id"] == kitj["id"] and set(hm["caps"]) == users.CAPS["family_home_primary"], "they're the home's main account, and manage their own family's accounts")
     r = client().post("/api/setup", json={"setup_code": hcode, "care_mode": "home", "name": "Y", "email": "yy1@example.com", "username": "yy1", "password": "kinemera-2026", "person_name": "a", "room_name": "b"}, headers=H)
     ok(r.status_code == 403 and "Aisha" in r.get_json()["error"], "the kit can't be signed up twice, and says who to ask")
     ok(b'window.MODE = "home"' in h.get("/app").data and b'window.MODE = "centre"' in a.get("/app").data, "the app opens in home mode for them, centre mode for the centre")
     ok(b'data-layout="live"' in h.get("/app").data and "monitor" in hm["caps"], "the home family get the same live view as caregivers")
-    ok(code(h, "get", "/api/users") == 403 and code(h, "post", "/api/users", {"username": "zed", "name": "Zed", "role": "family"}) == 403
-       and code(h, "post", f"/api/users/{hm['id']}/reset") == 403, "a home kit's main account can't add accounts or reset passwords: only the admin manages accounts")
+    hl = h.get("/api/users").get_json()
+    ok([x["username"] for x in hl] == ["aisha"] and code(h, "post", "/api/users", {"username": "zed", "name": "Zed", "role": "caregiver"}) == 400,
+       "a home kit's main account manages only its own home's accounts, and only as family")
     ok("aisha" not in [u_["username"] for u_ in a.get("/api/users").get_json()], "the centre's list stays the centre's")
     ok(A.settings.at() == kitj["id"] and h.get("/api/status").get_json()["connected"] and a.get("/api/status").get_json()["connected"] is False,
        "signing up a kit points the sensors at it, as its own hub would")

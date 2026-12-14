@@ -1998,3 +1998,12 @@ body[data-view="setup"][data-su-step="test"] #banner { display: none; }
   .sev-short { display: none; }
   .sev-line summary { justify-content: space-between; }
 }
+.dob-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.dob-row label { display: grid; gap: 4px; }
+.dob-row label small { font-size: var(--t-caption); color: var(--ink-3); }
+.field .dob-row input.dob-d, .field .dob-row input.dob-m { width: 4.2em; text-align: center; height: var(--hit); padding: 0 8px; border-radius: var(--r-ctl); background: var(--field-bg); border: 1px solid var(--field-line); color: var(--ink); box-shadow: var(--shadow-sm); }
+.field .dob-row input.dob-y { width: 5.6em; text-align: center; height: var(--hit); padding: 0 8px; border-radius: var(--r-ctl); background: var(--field-bg); border: 1px solid var(--field-line); color: var(--ink); box-shadow: var(--shadow-sm); }
+.field .dob-row input:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 14%, transparent); }
+.dob-age { align-self: center; padding-top: 18px; font-size: var(--t-footnote); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#inv-res select { width: 100%; }
+.save-state:empty::before { content: none; }

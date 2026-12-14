@@ -133,6 +133,10 @@ ok("zones" in p["done"] and "zones" not in p["skipped"], "a skipped step done la
 ok(not check(main, "emergency")["ok"], "no address yet: the emergency step isn't done")
 post(main, "/api/guide/setup", {"go": "motion"})
 ok(post(main, "/api/settings", {"address": "12 Jalan Mawar, Taman Melati"})[0] == 200, "the address is saved")
+if MODE == "home":
+    ok(not check(main, "emergency")["ok"] and "date of birth" in check(main, "emergency")["say"], "at home, the step also wants their date of birth")
+    ok(post(main, "/api/settings", {"person_birth": "1942-02-30"})[0] == 400, "...a date that doesn't exist is refused")
+    ok(post(main, "/api/settings", {"person_birth": "1942-03-14"})[0] == 200, "...and a real one is saved")
 p = get(main, "/api/guide/setup")[1]
 ok(check(main, "emergency")["ok"] and "emergency" in p["done"] and p["at"] == "motion",
    "an address saved anywhere ticks the step off, without moving anyone to another step")

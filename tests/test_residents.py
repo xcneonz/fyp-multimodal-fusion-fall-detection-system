@@ -1,4 +1,4 @@
-import os, sys, time
+import datetime, os, sys, time
 os.environ["THERMAL_SOURCE"] = "webcam"; os.environ["MOCK_IMU"] = "1"
 if not os.environ.get("KINEMERA_SITE"):
     sys.exit("Run this through tests/run_tests.py, so it uses a throwaway installation.")
@@ -10,6 +10,7 @@ db.save_settings({"care_mode": "centre", "emergency_number": "999", "address": "
 A.settings.value = db.get_settings(); A.refresh_care(True)
 H = {"X-Requested-With": "kinemera"}
 FAILS = []
+born = lambda age: datetime.date(datetime.date.today().year - age, 1, 1).isoformat()
 def ok(cond, msg):
     print(("PASS " if cond else "FAIL ") + msg)
     if not cond: FAILS.append(msg)
@@ -33,6 +34,10 @@ ok(mid["level"] == "Medium", "not moving with a high fall risk: Medium")
 home = R.profile(None, {"person_age": 87, "medical_info": "Takes warfarin. Broke her hip in 2023. Diabetic."})
 ok(home["age"] == 87 and {"blood_thinners", "past_injury", "diabetes"} <= set(home["conditions"]),
    "at home, age and health come from the emergency details, read from plain text (warfarin, a broken hip, diabetic)")
+ok(R.profile(None, {"person_age": 60, "person_birth": born(87)})["age"] == 87, "...the age comes from their date of birth, so it's never out of date")
+ok(R.age_from("1942-06-15", datetime.date(2026, 6, 14)) == 83 and R.age_from("1942-06-15", datetime.date(2026, 6, 15)) == 84, "age turns over on the birthday")
+ok(R.parse_birth("1942-02-30")[2] and R.parse_birth("2999-01-01")[2] and R.parse_birth("")[2] and R.parse_birth(born(84))[1] == 84,
+   "a date of birth must be real, in the past, and given")
 quiet = R.severity(home, voice="okay", still=False, peak=10)
 ok(quiet["level"] == "Medium" and {g["group"] for g in quiet["factors"]} == {"person", "fall"},
    "even when they say they're okay, their health and age keep it from being Low, and each reason says where it comes from")
@@ -55,13 +60,14 @@ def login(u):
 a, g, gg, f = login("adm"), login("gina"), login("gary"), login("sarah")
 
 r = a.post("/api/residents", json={"name": "", "room": ""}, headers=H)
-ok(r.status_code == 400 and {"name", "room"} <= set(r.get_json()["errors"]), "a resident needs a name and a room")
-r = a.post("/api/residents", json={"name": "Mdm Tan", "age": 84, "block": "B", "floor": "2", "room": "12", "bed": "1",
+ok(r.status_code == 400 and {"name", "room", "birth_date"} <= set(r.get_json()["errors"]), "a resident needs a name, a room and a date of birth")
+r = a.post("/api/residents", json={"name": "Mdm Tan", "birth_date": born(84), "block": "B", "floor": "2", "room": "12", "bed": "1",
                                    "conditions": ["blood_thinners", "osteoporosis", "made_up"], "notes": "Hard of hearing", "caregivers": [g1, adm]}, headers=H)
 tan = r.get_json()
 ok(r.status_code == 200 and tan["where"] == "Block B, Level 2, Room 12, Bed 1" and tan["conditions"] == ["blood_thinners", "osteoporosis"]
-   and tan["caregivers"] == [g1], "the admin adds a resident, and assigns caregivers (only caregivers)")
-lee = a.post("/api/residents", json={"name": "Mr Lee", "age": 79, "block": "B", "floor": "2", "room": "14", "caregivers": [g2]}, headers=H).get_json()
+   and tan["caregivers"] == [g1] and tan["age"] == 84 and tan["birth_date"] == born(84),
+   "the admin adds a resident with their date of birth, and assigns caregivers (only caregivers)")
+lee = a.post("/api/residents", json={"name": "Mr Lee", "birth_date": born(79), "block": "B", "floor": "2", "room": "14", "caregivers": [g2]}, headers=H).get_json()
 ok(g.post("/api/residents", json={"name": "X", "room": "1"}, headers=H).status_code == 403 and f.get("/api/residents").status_code == 403,
    "caregivers can't add residents; family can't see the list")
 ok(a.post(f"/api/residents/{tan['id']}/watch", headers=H).status_code == 200 and A.settings.value["person_name"] == "Mdm Tan"
@@ -97,6 +103,41 @@ ok(t["falls"] == 1 and t["false_alarms"] == 1 and t["checkins"] == 1 and t["my_c
 ok(t["summary"].startswith("Mdm Tan had 1 fall this week.") and "checked in 1 time" in t["summary"], "and a summary to tell the family")
 ok(len(a.get("/api/report?days=30").get_json()["residents"]) == 2, "the admin's report covers every resident")
 ok(f.get("/api/report").status_code == 403, "family has no report")
+kar = users.create("karen", "Karen Lee", "family", "pass-word-1")
+db.here["resident"] = lee["id"]; lee_event = db.log_event("Block B, Level 2, Room 14", 20.0, "AI model"); db.here["resident"] = tan["id"]
+r = a.patch(f"/api/residents/{tan['id']}", json={"name": "Mdm Tan", "birth_date": born(84), "block": "B", "floor": "2", "room": "12", "bed": "1",
+                                                   "conditions": ["blood_thinners"], "caregivers": [g1], "family": [fam, g2]}, headers=H)
+ok(r.status_code == 200 and r.get_json()["family"] == [fam], "the admin links family to their resident (only family accounts)")
+f = login("sarah")
+evs = f.get("/api/events").get_json()
+ok(evs and all(e["resident_id"] == tan["id"] for e in evs) and lee_event not in [e["id"] for e in evs], "a linked family member sees only their resident's events")
+st = f.get("/api/status").get_json()
+ok(all(e["resident_id"] == tan["id"] for e in st["recent"]), "...and only theirs on Home")
+care = f.get("/api/care").get_json()
+ok([p["id"] for p in care["contacts"]["family"]] == [fam] and [p["id"] for p in care["contacts"]["caregiver"]] == [g1],
+   "the care log shows only their resident's family and caregivers, not every family in the centre")
+k = login("karen")
+ok(lee_event in [e["id"] for e in k.get("/api/events").get_json()], "a family member not linked yet still sees the centre, as before")
+users.update(fam, email="sarah@example.com")
+c2 = A.app.test_client()
+ok(c2.post("/api/login", json={"username": "sarah@example.com", "password": "pass-word-1"}, headers=H).status_code == 200, "anyone can sign in with their email instead of their username")
+ok(c2.post("/api/login", json={"username": "sarah@example.com", "password": "wrong-pass-1"}, headers=H).status_code == 401, "...with the right password only")
+
+r = g.post("/api/invites", json={"role": "family", "name": "Wei"}, headers=H)
+ok(r.status_code == 400 and "resident_id" in r.get_json()["errors"], "a family invite in the centre says which resident it's for")
+opts = g.get("/api/invites/residents").get_json()
+ok([o["name"] for o in opts][:1] == ["Mdm Tan"] and opts[0]["mine"], "the caregiver picks from the residents, their own first")
+inv = g.post("/api/invites", json={"role": "family", "name": "Wei", "resident_id": lee["id"]}, headers=H).get_json()
+ok(inv.get("resident_name") == "Mr Lee", "the invite remembers the resident")
+page = A.app.test_client().post("/api/join/check", json={"code": inv["code"]}, headers=H).get_json()
+ok(page["person"] == "Mr Lee" and "Room 14" in page["room"], "the join page says who they'll be looking after")
+j = A.app.test_client()
+r = j.post("/api/join", json={"code": inv["code"], "username": "wei", "name": "Wei Lee", "password": "pass-word-1", "email": "wei@example.com"}, headers=H)
+wei = users.by_username("wei")["id"]
+ok(r.status_code == 200 and R.of_family(wei) == [lee["id"]], "joining with it links them to that resident, nobody ticks anything")
+ok(lee_event in [e["id"] for e in j.get("/api/events").get_json()] and all(e["resident_id"] == lee["id"] for e in j.get("/api/events").get_json()),
+   "...so they see only Mr Lee from the start")
+ok(a.post("/api/invites", json={"role": "caregiver", "name": "Nur"}, headers=H).status_code == 200, "a caregiver invite needs no resident")
 ok(a.delete(f"/api/residents/{tan['id']}", headers=H).status_code == 200 and A.settings.value["resident_id"] is None and db.here["resident"] is None,
    "removing the watched resident stops naming her on new alerts")
 

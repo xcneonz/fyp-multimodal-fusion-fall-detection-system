@@ -450,8 +450,8 @@ async function emberTip(view) {
   EM.on = r.tips_on; $("tips-on").checked = !!EM.on;
   if (r.paused || alertOpen()) return;
   if (r.welcome && !EM.welcomed) return showWelcome(r.welcome);
-  if (TOUR.t && TOUR.t.state === "running") return startTour(TOUR.t.step);
-  if (TOUR.t && TOUR.t.state !== "done" && !tourOffered()) return offerTour();
+  if (TOUR.t && TOUR.t.state === "running" && tourThisSession()) return startTour(TOUR.t.step);
+  if (TOUR.t && TOUR.fresh && !TOUR.t.state && !tourOffered()) return offerTour();
   if (r.tip) setTimeout(() => { if (S.view === view && !TOUR.on) showTip(r.tip); }, 600);
 }
 
@@ -460,9 +460,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function loadTour() {
   const r = await fetch("/api/guide/tour").then((x) => (x.ok ? x.json() : null)).catch(() => null);
   TOUR.loaded = true;
+  TOUR.fresh = !!(r && r.fresh);
   TOUR.t = r && r.steps ? r : null;
   return TOUR.t;
 }
+function tourThisSession() { try { return sessionStorage.getItem("kinemera.tourRunning") === "1"; } catch (e) { return false; } }
 function saveTour(state) {
   if (TOUR.t) TOUR.t.state = state;
   post("/api/guide/tour", { step: TOUR.i, state }).catch(() => {});
@@ -473,6 +475,7 @@ async function startTour(i = 0) {
   if (!TOUR.loaded) await loadTour();
   if (!TOUR.t || alertOpen()) return;
   hideTip(); markOffered();
+  try { sessionStorage.setItem("kinemera.tourRunning", "1"); } catch (e) { }
   Object.assign(TOUR, { on: true, paused: false, offer: false, i: Math.min(i, TOUR.t.steps.length - 1) });
   document.body.classList.add("touring");
   saveTour("running");
@@ -543,9 +546,10 @@ function endTour(state) {
   Object.assign(TOUR, { on: false, paused: false, offer: false, target: null });
   $("tour").hidden = true;
   document.body.classList.remove("touring");
+  try { sessionStorage.removeItem("kinemera.tourRunning"); } catch (e) { }
   saveTour(state);
   if (state === "done") { if (S.view !== "monitor") location.hash = "#/monitor"; toast("That's the tour. Take it again any time from Help."); }
-  if (state === "skipped") toast("No problem. I'll offer the tour next time you sign in, or start it from Help.", "info");
+  if (state === "skipped") toast("No problem. The tour is in Help whenever you want it.", "info");
 }
 $("tour-card").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-tour]");
@@ -633,7 +637,7 @@ $("welcome-dlg").addEventListener("close", (e) => {
     markOffered();
     if (how === "tour") return startTour(0);
     TOUR.i = 0; saveTour("skipped");
-    toast("No problem. I'll offer the tour next time you sign in, or start it from Help.", "info");
+    toast("No problem. The tour is in Help whenever you want it.", "info");
   }
   setTimeout(() => emberTip(S.view), 300);
 });

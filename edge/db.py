@@ -28,8 +28,9 @@ DEFAULT_SETTINGS = {
     "sensors_at": None,
     "resident_id": None,
     "person_age": None,
+    "person_birth": "",
 }
-PRIVATE_SETTINGS = ("address", "medical_info", "doctor", "person_age")
+PRIVATE_SETTINGS = ("address", "medical_info", "doctor", "person_age", "person_birth")
 RETIRED_SETTINGS = ("escalate_if_no_duty",)
 
 _lock = threading.Lock()

@@ -635,11 +635,47 @@ function loadEmergency() {
   if (!HOME && (can("respond") || can("manage_users")))
     fetch("/api/resident/now").then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) { S.resident = x; if (S.status) renderStatus(); } }).catch(() => {});
 }
-const RS = { list: [], watching: null, conditions: {}, caregivers: [], edit: null, days: 7 };
+function dobAge(iso) {
+  const [y, m, d] = iso.split("-").map(Number), b = new Date(y, m - 1, d), t = new Date();
+  if (b.getFullYear() !== y || b.getMonth() !== m - 1 || b.getDate() !== d || b > t) return null;
+  const age = t.getFullYear() - y - ((t.getMonth() < m - 1 || (t.getMonth() === m - 1 && t.getDate() < d)) ? 1 : 0);
+  return age < 125 ? age : null;
+}
+function dobGet(box) {
+  const [d, m, y] = [".dob-d", ".dob-m", ".dob-y"].map((s) => box.querySelector(s).value.trim());
+  if (!d && !m && !y) return "";
+  if (!/^\d{1,2}$/.test(d) || !/^\d{1,2}$/.test(m) || !/^\d{4}$/.test(y)) return null;
+  return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+}
+function dobShow(box) {
+  const v = dobGet(box), age = v ? dobAge(v) : null;
+  box.querySelector(".dob-age").textContent = age == null ? "" : `${age} years old`;
+}
+function dobSet(box, iso) {
+  const [y, m, d] = (iso || "").split("-");
+  box.querySelector(".dob-d").value = d ? String(Number(d)) : "";
+  box.querySelector(".dob-m").value = m ? String(Number(m)) : "";
+  box.querySelector(".dob-y").value = y || "";
+  dobShow(box);
+}
+document.querySelectorAll(".dob-row").forEach((box) => {
+  const err = box.closest(".field").querySelector(".err");
+  box.addEventListener("input", (e) => {
+    e.target.value = e.target.value.replace(/\D/g, "");
+    dobShow(box);
+    err.textContent = "";
+  });
+  box.addEventListener("focusout", (e) => {
+    if (box.contains(e.relatedTarget)) return;
+    const v = dobGet(box);
+    if (v === null || (v && dobAge(v) == null)) err.textContent = "Enter a real date of birth, like 14 3 1942.";
+  });
+});
+const RS = { list: [], watching: null, conditions: {}, caregivers: [], family: [], edit: null, days: 7 };
 async function loadResidents() {
   const r = await fetch("/api/residents").then((x) => (x.ok ? x.json() : null)).catch(() => null);
   if (!r) return;
-  Object.assign(RS, { list: r.residents, watching: r.watching, conditions: r.conditions || {}, caregivers: r.caregivers || [] });
+  Object.assign(RS, { list: r.residents, watching: r.watching, conditions: r.conditions || {}, caregivers: r.caregivers || [], family: r.family_accounts || [] });
   renderResidents();
   loadReport($("res-report"));
 }
@@ -650,8 +686,10 @@ function renderResidents() {
     const here = r.id === RS.watching;
     return `<li class="res spot${here ? " here" : ""}">
       <div class="res-main"><b>${esc(r.name)}${r.age ? `, ${r.age}` : ""}</b><span>${esc(r.where)}</span>
+        ${r.birth_date ? "" : `<small class="err">Add their date of birth</small>`}
         ${r.conditions.length ? `<small>${esc(r.conditions.map((k) => RS.conditions[k]).join(", "))}</small>` : ""}
-        <small class="muted">${r.caregivers.length ? `Looked after by ${esc(listNames(r.caregivers.map((id) => names[id]).filter(Boolean)))}` : "No caregiver assigned yet"}</small></div>
+        <small class="muted">${r.caregivers.length ? `Looked after by ${esc(listNames(r.caregivers.map((id) => names[id]).filter(Boolean)))}` : "No caregiver assigned yet"}</small>
+        ${(r.family || []).length ? `<small class="muted">Family: ${esc(listNames(r.family.map((id) => (RS.family.find((f) => f.id === id) || {}).name).filter(Boolean)))}</small>` : ""}</div>
       <div class="res-acts">${here ? `<span class="tag-s" data-tone="ok">Sensors here</span>` : `<button class="btn btn-quiet btn-sm" type="button" data-watch="${r.id}">The sensors are in this room</button>`}
         <button class="btn btn-quiet btn-sm" type="button" data-edit="${r.id}">Edit</button></div></li>`;
   }).join("");
@@ -663,7 +701,8 @@ function openResident(r) {
   f.querySelectorAll("[data-err]").forEach((e) => (e.textContent = ""));
   $("res-title").textContent = r ? `Edit ${r.name}` : "Add a resident";
   $("res-delete").hidden = !r;
-  for (const k of ["name", "age", "block", "floor", "room", "bed", "notes"]) f[k].value = r ? (r[k] ?? "") : "";
+  for (const k of ["name", "block", "floor", "room", "bed", "notes"]) f[k].value = r ? (r[k] ?? "") : "";
+  dobSet($("res-dob"), r && r.birth_date);
   $("res-conditions").innerHTML = Object.entries(RS.conditions).map(([k, t]) => `<label class="check"><input type="checkbox" name="cond" value="${k}"${r && r.conditions.includes(k) ? " checked" : ""}><span>${esc(t)}</span></label>`).join("");
   $("res-carers").innerHTML = RS.caregivers.length ? RS.caregivers.map((c) => `<label class="check"><input type="checkbox" name="carer" value="${c.id}"${r && r.caregivers.includes(c.id) ? " checked" : ""}><span>${esc(c.name)}</span></label>`).join("")
     : `<p class="muted">No caregivers yet. Add them on the Users page.</p>`;
@@ -683,10 +722,12 @@ $("res-list").addEventListener("click", async (e) => {
 });
 $("res-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const f = e.target, body = Object.fromEntries(["name", "age", "block", "floor", "room", "bed", "notes"].map((k) => [k, f[k].value]));
+  const f = e.target, body = Object.fromEntries(["name", "block", "floor", "room", "bed", "notes"].map((k) => [k, f[k].value]));
   body.conditions = [...f.querySelectorAll("[name=cond]:checked")].map((x) => x.value);
   body.caregivers = [...f.querySelectorAll("[name=carer]:checked")].map((x) => Number(x.value));
   f.querySelectorAll("[data-err]").forEach((x) => (x.textContent = ""));
+  body.birth_date = dobGet($("res-dob"));
+  if (body.birth_date === null) { f.querySelector('[data-err="birth_date"]').textContent = "Enter the day, month and year, like 14 3 1942."; $("res-dob").querySelector("input").focus(); return; }
   try {
     await post(RS.edit ? `/api/residents/${RS.edit}` : "/api/residents", body, RS.edit ? "PATCH" : "POST");
     $("res-dlg").close(); toast(RS.edit ? "Saved" : "Resident added"); loadResidents();
@@ -2436,7 +2477,7 @@ function renderCountdown(v) {
     return `<label><input type="radio" name="verification_sec" value="${s}"${s === v ? " checked" : ""}><span><b>${b}</b>${t}</span></label>`;
   }).join("");
 }
-const SOS_FIELDS = ["emergency_number", "address", "person_age", "medical_info", "doctor"];
+const SOS_FIELDS = ["emergency_number", "address", "medical_info", "doctor"];
 if (HOME) Picks.set(form.room_name, ["Living room", "Bedroom", "Bathroom", "Kitchen"]);
 form.address.placeholder = HOME ? "e.g. 12 Jalan Mawar, Taman Melati. Gate code 4471" : "e.g. Sunrise Care Home, Jalan 5. Room 12, first floor";
 function loadSettings() {
@@ -2445,6 +2486,7 @@ function loadSettings() {
     form.place_name.value = st.place_name || "";
     renderCountdown(st.verification_sec);
     SOS_FIELDS.forEach((k) => (form[k].value = st[k] || ""));
+    dobSet($("sos-dob"), st.person_birth);
     Picks.sync(form.room_name); Picks.sync(form.emergency_number);
     form.querySelector(`[name=sensitivity][value=${st.sensitivity}]`).checked = true;
     for (const k of ["still_alert_hours", "bed_alert_min"]) { const el = form.querySelector(`[name=${k}][value="${st[k] ?? 0}"]`); if (el) el.checked = true; }
@@ -2456,7 +2498,7 @@ function loadSettings() {
     form.querySelectorAll('input[type="range"]').forEach(fillRange);
     renderEscalation();
     if (!EDIT_ROOM) document.querySelector("#view-settings .view-head p").textContent = "Your details, password, and how this device alerts you.";
-    $("save-state").textContent = "";
+    $("save-state").textContent = ""; delete $("save-state").dataset.s;
     $("save-state").hidden = !EDIT_ROOM;
     buildSettingsIndex();
     form.querySelectorAll("[data-err]").forEach((e) => (e.textContent = ""));
@@ -2511,6 +2553,7 @@ async function saveSettings() {
     voice: $("voice-pick").hidden ? undefined : (form.querySelector("[name=voice]:checked") || {}).value,
     escalate_after_sec: Number(form.escalate_after_sec.value),
     ...Object.fromEntries(SOS_FIELDS.map((k) => [k, form[k].value])),
+    person_birth: dobGet($("sos-dob")) || undefined,
   };
   const body = Object.fromEntries(Object.entries(all).filter(([k]) => editable(k) || (k === "voice" && SETTABLE.has(k))));
   form.querySelectorAll("[data-err]").forEach((x) => (x.textContent = ""));
@@ -2539,7 +2582,7 @@ async function saveSettings() {
 let saveTimer = null;
 form.addEventListener("input", (e) => {
   clearTimeout(saveTimer);
-  const typing = ["room_name", "person_name", "place_name", ...SOS_FIELDS].includes(e.target.name);
+  const typing = ["room_name", "person_name", "place_name", ...SOS_FIELDS].includes(e.target.name) || !!e.target.closest(".dob-row");
   $("save-state").textContent = "Saving…"; $("save-state").dataset.s = "busy";
   saveTimer = setTimeout(saveSettings, typing ? 700 : 150);
 });
@@ -3069,7 +3112,7 @@ async function loadPeople() {
   renderWelcome(list, invites);
   $("people-list").innerHTML = invites.map((i) => `<li class="person is-invite"><div class="invite-row">
       <span class="avatar off"><svg>${use("i-send")}</svg></span>
-      <span class="who"><b>${esc(i.name || "Invite")}${i.relationship ? ` <em>(${esc(i.relationship)})</em>` : ""}</b><small>Invited as ${esc(ROLE_WORD[i.role].toLowerCase())} by ${esc(firstName(i.created_name))}, code <span class="code">${esc(i.code_shown)}</span></small></span>
+      <span class="who"><b>${esc(i.name || "Invite")}${i.relationship ? ` <em>(${esc(i.relationship)})</em>` : ""}</b><small>Invited as ${esc(ROLE_WORD[i.role].toLowerCase())}${i.resident_name ? ` of ${esc(i.resident_name)}` : ""} by ${esc(firstName(i.created_name))}, code <span class="code">${esc(i.code_shown)}</span></small></span>
       <span class="person-tags"><span class="state-tag">Not used yet, ${inviteLeft(i)}</span></span>
       <span class="invite-btns"><button type="button" class="btn btn-quiet btn-sm" data-show-invite="${i.id}">Show</button><button type="button" class="btn btn-quiet btn-sm" data-cancel-invite="${i.id}">Cancel</button></span></div></li>`).join("")
     + list.map((u) => `<li class="person${u.active ? "" : " is-off"}"><button type="button" data-id="${u.id}" aria-label="Edit ${esc(u.name)}">
@@ -3242,12 +3285,28 @@ function openInviteDlg() {
   if (!dlg.open) dlg.showModal();
   invf.name.focus();
   if (!can("manage_users")) fetch("/api/invites").then((r) => r.json()).then((l) => { INV.open = l; renderOpenInvites(); }).catch(() => {});
+  loadInviteResidents();
 }
-invf.addEventListener("change", (e) => { if (e.target.name === "role") $("inv-rel").hidden = e.target.value !== "family"; });
+async function loadInviteResidents() {
+  INV.residents = HOME ? [] : await fetch("/api/invites/residents").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const sel = invf.resident_id, list = INV.residents, mine = list.filter((r) => r.mine), rest = list.filter((r) => !r.mine);
+  const opt = (r) => `<option value="${r.id}">${esc(r.name)}${r.where ? ` · ${esc(r.where)}` : ""}</option>`;
+  sel.innerHTML = `<option value="">${list.length ? "Choose a resident" : "No residents yet"}</option>`
+    + (mine.length && rest.length ? `<optgroup label="You look after">${mine.map(opt).join("")}</optgroup><optgroup label="Everyone else">${rest.map(opt).join("")}</optgroup>` : list.map(opt).join(""));
+  sel.disabled = !list.length;
+  $("inv-res-help").textContent = list.length ? "They'll only see this resident: their events, check-ins and care team."
+    : "No residents added yet, so they'll see the whole centre.";
+  inviteResidentField();
+}
+function inviteResidentField() {
+  const role = invf.querySelector("[name=role]:checked")?.value || "family";
+  $("inv-res").hidden = HOME || role !== "family" || !INV.residents;
+}
+invf.addEventListener("change", (e) => { if (e.target.name === "role") { $("inv-rel").hidden = e.target.value !== "family"; inviteResidentField(); } });
 function renderOpenInvites() {
   const l = INV.open || [];
   $("inv-open").hidden = !l.length;
-  $("inv-open-list").innerHTML = l.map((i) => `<li><span><b>${esc(i.name || ROLE_WORD[i.role])}</b><small><span class="code">${esc(i.code_shown)}</span>, ${inviteLeft(i)}</small></span>
+  $("inv-open-list").innerHTML = l.map((i) => `<li><span><b>${esc(i.name || ROLE_WORD[i.role])}</b><small>${i.resident_name ? `Family of ${esc(i.resident_name)}, ` : ""}<span class="code">${esc(i.code_shown)}</span>, ${inviteLeft(i)}</small></span>
     <button type="button" class="btn btn-quiet btn-sm" data-show-invite="${i.id}">Show</button><button type="button" class="btn btn-quiet btn-sm" data-cancel-invite="${i.id}">Cancel</button></li>`).join("");
 }
 $("inv-open-list").addEventListener("click", (e) => {
@@ -3262,7 +3321,7 @@ async function cancelInvite(id) {
   if (S.view === "users") loadPeople();
 }
 function inviteMessage(i) {
-  const person = who() || "them", first = i.name ? firstName(i.name) : "";
+  const person = i.resident_name || who() || "them", first = i.name ? firstName(i.name) : "";
   const until = new Date(i.expires_ts * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
   const base = i.link.replace(/\/join\/.*$/, "/join");
   return `${first ? `Hi ${first}, y` : "Y"}ou're invited to Kinemera to ${i.role === "family" ? `keep an eye on ${person}` : `help look after ${person}`}. `
@@ -3300,13 +3359,14 @@ invf.addEventListener("submit", async (e) => {
   e.preventDefault();
   invf.querySelectorAll("[data-err]").forEach((x) => (x.textContent = ""));
   const body = { role: invf.querySelector("[name=role]:checked")?.value || "family", name: invf.name.value, relationship: invf.relationship.value };
+  if (!$("inv-res").hidden) body.resident_id = invf.resident_id.value;
   try {
     const i = await post("/api/invites", body);
     INV.open = [i, ...INV.open];
     showInvite(i);
     loadGuide();
     if (S.view === "users") loadPeople();
-  } catch (err) { fieldErrors(invf, err); invf.querySelector("[data-err]:not(:empty)")?.closest(".field")?.querySelector("input")?.focus(); }
+  } catch (err) { fieldErrors(invf, err); invf.querySelector("[data-err]:not(:empty)")?.closest(".field")?.querySelector("input, select")?.focus(); }
 });
 document.querySelectorAll("[data-invite]").forEach((b) => b.addEventListener("click", openInviteDlg));
 document.addEventListener("click", (e) => {
